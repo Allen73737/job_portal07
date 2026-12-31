@@ -118,6 +118,7 @@ const aiRoutes = require('./aiRoutes');
 app.use('/api/ai', (req, res, next) => (req.path === '/chat' ? next() : requireRole('seeker', 'employer', 'admin')(req, res, next)), aiRoutes);
 
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/messages', require('./messages')(io));
 
 /* --------------------------- SEEKER ROUTES --------------------------- */
 app.post('/api/seeker/register', upload.single('resume'), authLimiter, async (req, res) => {
