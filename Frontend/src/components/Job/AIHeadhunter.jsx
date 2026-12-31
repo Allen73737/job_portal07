@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FiMessageCircle, FiX } from 'react-icons/fi';
 import axios from 'axios';
 import { Chat } from '../ui';
@@ -27,8 +27,18 @@ export default function AIHeadhunter({ aboveTabs }) {
     }
   };
 
+  // Lets a page hand over a question, e.g. from the landing page.
+  useEffect(() => {
+    const ask = (e) => {
+      setIsOpen(true);
+      if (!isTyping) send(e.detail);
+    };
+    window.addEventListener('ask-assistant', ask);
+    return () => window.removeEventListener('ask-assistant', ask);
+  });
+
   return (
-    <div className={`fixed right-4 z-40 md:bottom-6 md:right-6 ${aboveTabs ? 'bottom-[calc(5rem+env(safe-area-inset-bottom))]' : 'bottom-4'}`}>
+    <div className={`site-chat fixed right-4 z-40 md:bottom-6 md:right-6 ${aboveTabs ? 'bottom-[calc(5rem+env(safe-area-inset-bottom))]' : 'bottom-4'}`}>
       {isOpen && (
         <section
           aria-label="Career assistant"
@@ -39,7 +49,7 @@ export default function AIHeadhunter({ aboveTabs }) {
           <div className="min-h-0 flex-1"><Chat messages={messages} busy={isTyping} onSend={send} placeholder="Ask a question" /></div>
         </section>
       )}
-      <button onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen} aria-label={isOpen ? 'Close career assistant' : 'Open career assistant'} className="btn btn-primary size-13 !rounded-full !p-0 shadow-[0_6px_18px_-4px_rgb(0_0_0/0.35)]">
+      <button onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen} aria-label={isOpen ? 'Close career assistant' : 'Open career assistant'} className="btn btn-primary size-13 !rounded-full !p-0 ring-2 ring-paper shadow-[0_6px_18px_-4px_rgb(0_0_0/0.35)]">
         {isOpen ? <FiX size={22} /> : <FiMessageCircle size={22} />}
       </button>
     </div>
