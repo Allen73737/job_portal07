@@ -186,9 +186,6 @@
   }
 }
 
-.page-in {
-  animation: fade 0.18s ease-out;
-}
 .rise {
   animation: rise 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
@@ -203,7 +200,81 @@
   50% { opacity: 0.55; }
 }
 
+/* Scroll reveals: motion.js marks each target below, in or above the viewport,
+   so things arrive when reached and leave again when scrolled past. */
+[data-seen] {
+  transition: opacity 0.5s, transform 0.7s cubic-bezier(0.16, 1, 0.3, 1), clip-path 0.9s cubic-bezier(0.65, 0, 0.35, 1);
+}
+[data-seen="in"] { transition-delay: var(--wait, 0ms); }
+[data-seen="below"] { opacity: 0; transform: translateY(32px); }
+[data-seen="above"] { opacity: 0; transform: translateY(-24px); }
+[data-reveal="left"][data-seen="below"], [data-reveal="left"][data-seen="above"] { transform: translateX(-48px); }
+[data-reveal="right"][data-seen="below"], [data-reveal="right"][data-seen="above"] { transform: translateX(48px); }
+[data-reveal="wipe"][data-seen] { opacity: 1; transform: none; clip-path: inset(0); }
+[data-reveal="wipe"][data-seen="below"] { clip-path: inset(100% 0 0 0); }
+[data-reveal="wipe"][data-seen="above"] { clip-path: inset(0 0 100% 0); }
+[data-reveal="words"][data-seen] { opacity: 1; transform: none; }
+
+.word { display: inline-block; overflow: clip; padding-bottom: 0.14em; margin-bottom: -0.14em; vertical-align: top; }
+.word > span { display: inline-block; transition: transform 0.75s cubic-bezier(0.16, 1, 0.3, 1); }
+[data-seen="in"] .word > span { transition-delay: calc(var(--wait, 0ms) + var(--w) * 45ms); }
+[data-seen="below"] .word > span { transform: translateY(115%); }
+[data-seen="above"] .word > span { transform: translateY(-115%); }
+
+.checker {
+  height: 28px;
+  overflow: clip;
+}
+.checker::before {
+  content: "";
+  display: block;
+  height: 100%;
+  width: calc(100% + 280px);
+  background: conic-gradient(var(--check, #16181a) 25%, transparent 0 50%, var(--check, #16181a) 0 75%, transparent 0) 0 0 / 28px 28px;
+}
+
+/* Split-flap board */
+.flap { display: flex; gap: 2px; font: 600 clamp(0.8rem, 1.2vw, 1.05rem)/1 var(--font-display); }
+.flap span {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: var(--cell);
+  height: 1.9em;
+  border-radius: 2px;
+  background: linear-gradient(#2a2e31 49%, #0c0d0e 49% 52%, #222628 52%);
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .checker::before { animation: slide-back linear both; animation-timeline: view(); }
+    .drift { animation: drift linear both; animation-timeline: view(); }
+    .hero-out { animation: hero-out linear both; animation-timeline: view(); animation-range: exit 0% exit 90%; }
+    .read-bar { animation: grow linear both; animation-timeline: scroll(root); }
+  }
+}
+.read-bar { transform: scaleX(0); transform-origin: left; }
+@keyframes slide-back { from { transform: translateX(0); } to { transform: translateX(-280px); } }
+@keyframes drift { from { transform: scale(1.18) translateY(-6%); } to { transform: scale(1.18) translateY(6%); } }
+@keyframes hero-out { to { opacity: 0; transform: translateY(18%) scale(0.96); } }
+@keyframes grow { to { transform: none; } }
+
+/* Page changes: the old page lifts away while the new one rises; the header stays put. */
+.site-header { view-transition-name: site-header; }
+.site-tabs { view-transition-name: site-tabs; }
+.site-chat { view-transition-name: site-chat; }
+::view-transition-old(root) { animation: page-leave 0.2s ease-in both; }
+::view-transition-new(root) { animation: page-enter 0.45s 0.08s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes page-leave { to { opacity: 0; transform: translateY(-18px); } }
+@keyframes page-enter { from { opacity: 0; transform: translateY(28px); } }
+
+@media print {
+  [data-seen] { opacity: 1 !important; transform: none !important; clip-path: none !important; }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  [data-seen], .word > span { opacity: 1 !important; transform: none !important; clip-path: none !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
   *, ::before, ::after {
     animation-duration: 0.01ms !important;
     animation-delay: 0s !important;

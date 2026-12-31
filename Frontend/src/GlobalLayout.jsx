@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { FiBriefcase, FiCalendar, FiFileText, FiGrid, FiLogOut, FiMoon, FiPlusCircle, FiSearch, FiSend, FiSun, FiUser, FiUsers } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import AIHeadhunter from './components/Job/AIHeadhunter';
+import { useScrollReveal } from './motion';
 import { currentRole, endSession } from './session';
 
 const NAV = {
@@ -35,7 +36,8 @@ export default function GlobalLayout({ children }) {
   const items = NAV[role];
   const signedIn = role === 'seeker' || role === 'employer';
 
-  useEffect(() => window.scrollTo(0, 0), [pathname]);
+  const mainRef = useRef(null);
+  useScrollReveal(mainRef);
 
   // Refresh the current page: guarded ones then redirect to sign-in, public ones stay put.
   useEffect(() => {
@@ -63,7 +65,8 @@ export default function GlobalLayout({ children }) {
     <div className="flex min-h-dvh flex-col">
       <a href="#main" className="btn btn-primary fixed left-4 top-2 z-50 -translate-y-20 focus:translate-y-0">Skip to content</a>
 
-      <header className="sticky top-0 z-30 border-b border-line bg-paper">
+      <header className="site-header sticky top-0 z-30 border-b border-line bg-paper">
+        <span aria-hidden="true" className="read-bar absolute inset-x-0 -bottom-px h-0.5 bg-mark" />
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:px-6">
           <Link to="/" className="mr-auto flex items-center gap-2.5 font-display text-xl font-bold" aria-label="JobPortal home">
             <span className="grid size-9 place-items-center rounded-lg bg-mark text-on-mark"><FiBriefcase aria-hidden="true" /></span>
@@ -85,8 +88,8 @@ export default function GlobalLayout({ children }) {
         </div>
       </header>
 
-      <main id="main" tabIndex={-1} className="flex-1 outline-none">
-        <div key={pathname} className="page-in">{children}</div>
+      <main id="main" ref={mainRef} tabIndex={-1} className="flex-1 overflow-x-clip outline-none">
+        {children}
       </main>
 
       <footer className={`border-t border-line text-sm text-soft ${signedIn ? 'max-md:pb-20' : ''}`}>
@@ -101,7 +104,7 @@ export default function GlobalLayout({ children }) {
       </footer>
 
       {signedIn && (
-        <nav aria-label="Quick navigation" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] md:hidden">
+        <nav aria-label="Quick navigation" className="site-tabs fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] md:hidden">
           {items.map(({ to, short, icon: Icon }) => (
             <NavLink key={to} to={to} className={({ isActive }) => `flex min-h-16 flex-1 flex-col items-center justify-center gap-1 border-t-3 text-xs font-medium ${isActive ? 'border-mark text-ink' : 'border-transparent text-soft'}`}>
               <Icon size={20} aria-hidden="true" /> {short}
