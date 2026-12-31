@@ -6,6 +6,7 @@ import { FiCornerUpLeft, FiCornerUpRight, FiEdit2, FiTrash2 } from 'react-icons/
 import { Confirm, Empty, ErrorNote, Field, Modal, PageHeader, SkeletonRows, Spinner } from '../ui';
 
 const API = import.meta.env.VITE_API_URL;
+const auth = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('adminToken')}` } });
 const has = (text, query) => (text || '').toLowerCase().includes(query.toLowerCase());
 
 function Table({ heads, children }) {
@@ -85,10 +86,20 @@ export default function AdminDashboard() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    Promise.all([axios.get(`${API}/api/admin/users`), axios.get(`${API}/api/jobs`)])
+    // An expired or invalid session goes back to the sign-in page.
+    const id = axios.interceptors.response.use(undefined, (err) => {
+      if (err.response?.status === 401) {
+        localStorage.removeItem('adminToken');
+        toast.error('Your admin session has ended. Sign in again.', { id: 'auth-toast' });
+        navigate('/adl');
+      }
+      return Promise.reject(err);
+    });
+    Promise.all([axios.get(`${API}/api/admin/users`, auth()), axios.get(`${API}/api/jobs`)])
       .then(([usersRes, jobsRes]) => { setUsers(usersRes.data); setJobs(jobsRes.data); setStatus('ready'); })
       .catch((err) => { console.error(err); setStatus('failed'); });
-  }, []);
+    return () => axios.interceptors.response.eject(id);
+  }, [navigate]);
 
   const saveJob = async (id, { title, company }) => {
     const { data } = await axios.put(`${API}/api/jobs/${id}`, { title, company });
@@ -117,11 +128,11 @@ export default function AdminDashboard() {
   const confirmDelete = async () => {
     const { type, data } = deleting;
     if (type === 'user') {
-      await axios.delete(`${API}/api/admin/users/${encodeURIComponent(data.email)}`);
+      await axios.delete(`${API}/api/admin/users/${encodeURIComponent(data.email)}`, auth());
       setUsers((prev) => prev.filter((u) => u.email !== data.email));
       toast.success('User deleted');
     } else {
-      await axios.delete(`${API}/api/admin/jobs/${data._id}`);
+      await axios.delete(`${API}/api/admin/jobs/${data._id}`, auth());
       setJobs((prev) => prev.filter((j) => j._id !== data._id));
       const others = (s) => s.filter((e) => e.id !== data._id);
       setUndoStack(others);

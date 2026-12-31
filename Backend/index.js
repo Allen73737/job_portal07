@@ -20,6 +20,7 @@ const mongoSanitize = require('express-mongo-sanitize');
 const xss = require('xss-clean');
 const hpp = require('hpp');
 const bcrypt = require('bcryptjs');
+const { adminLogin, requireAdmin } = require('./middleware/adminAuth');
 
 const app = express();
 const server = http.createServer(app);
@@ -634,17 +635,10 @@ app.get('/api/interviews/job/:jobId', async (req, res) => {
 /* ---------------------- ADMIN ROUTES (from second code) ---------------------- */
 
 // ✅ Admin Login
-app.post('/api/admin/login', authLimiter, async (req, res) => {
-  const { email, password } = req.body;
-  const adminEmail = "admin@jobportal.com";
-  const adminPassword = "admin123"; // In a real system, use an environment variable
+app.post('/api/admin/login', authLimiter, adminLogin);
 
-  if (email === adminEmail && password === adminPassword) {
-    res.status(200).json({ message: "Admin login successful", token: "admin-auth-token" });
-  } else {
-    res.status(401).json({ error: "Invalid admin credentials" });
-  }
-});
+// Everything under /api/admin from here on needs a signed-in admin
+app.use('/api/admin', requireAdmin);
 
 // ✅ Admin - Get all users
 app.get('/api/admin/users', async (req, res) => {
