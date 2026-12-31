@@ -31,6 +31,18 @@ const io = new Server(server, {
   }
 });
 
+// Only signed-in job seekers connect, and each one hears about their own applications
+io.use(async (socket, next) => {
+  try {
+    const user = await readToken(socket.handshake.auth?.token);
+    if (user?.role !== "seeker") return next(new Error("Sign-in required"));
+    socket.join(`seeker:${user.email}`);
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
+
 io.on("connection", (socket) => {
   console.log("A user connected:", socket.id);
   socket.on("disconnect", () => {
@@ -38,7 +50,11 @@ io.on("connection", (socket) => {
   });
 });
 
-app.set('socketio', io);
+const notifySeeker = (update) => io.to(`seeker:${update.email}`).emit('application-updated', update);
+
+// Employers can only manage jobs they posted themselves
+const ownsJob = (user, jobId) => Job.exists({ _id: String(jobId), postedBy: user.email });
+const NOT_YOURS = { error: "This job isn't yours to manage" };
 const port = process.env.PORT || 5005;
 
 const upload = multer({ storage: multer.memoryStorage() });
@@ -73,7 +89,8 @@ const authLimiter = rateLimit({
 
 // Mount AI Routes
 const aiRoutes = require('./aiRoutes');
-app.use('/api/ai', aiRoutes);
+// Visitors may use the assistant chat; every other AI tool needs an account
+app.use('/api/ai', (req, res, next) => (req.path === '/chat' ? next() : requireRole('seeker', 'employer', 'admin')(req, res, next)), aiRoutes);
 
 /* --------------------------- SEEKER ROUTES --------------------------- */
 app.post('/api/seeker/register', upload.single('resume'), authLimiter, async (req, res) => {
@@ -120,9 +137,8 @@ app.post('/api/seeker/login', authLimiter, async (req, res) => {
   }
 });
 
-app.get('/api/seeker/profile', async (req, res) => {
-  const { email } = req.query;
-  if (!email) return res.status(400).json({ error: "Email is required" });
+app.get('/api/seeker/profile', requireRole('seeker'), async (req, res) => {
+  const { email } = req.user;
 
   try {
     const seeker = await Seeker.findOne({ email });
@@ -151,9 +167,9 @@ app.get('/api/seeker/profile', async (req, res) => {
   }
 });
 
-app.put('/api/seeker/profile', upload.fields([{ name: 'resume', maxCount: 1 }, { name: 'profilePhoto', maxCount: 1 }]), async (req, res) => {
-  const { email, name, age, location, linkedin, bio } = req.body;
-  if (!email) return res.status(400).json({ error: "Email is required" });
+app.put('/api/seeker/profile', requireRole('seeker'), upload.fields([{ name: 'resume', maxCount: 1 }, { name: 'profilePhoto', maxCount: 1 }]), async (req, res) => {
+  const { email } = req.user;
+  const { name, age, location, linkedin, bio } = req.body;
 
   try {
     const updateData = { name, age, location, linkedin, bio };
@@ -171,7 +187,7 @@ app.put('/api/seeker/profile', upload.fields([{ name: 'resume', maxCount: 1 }, {
       };
     }
 
-    const updated = await Seeker.findOneAndUpdate({ email }, updateData, { new: true });
+    const updated = await Seeker.findOneAndUpdate({ email }, updateData, { new: true }).select('-password -aiMatches');
     if (!updated) return res.status(404).json({ error: "User not found" });
 
     res.status(200).json({ message: "Profile updated", seeker: updated });
@@ -180,9 +196,8 @@ app.put('/api/seeker/profile', upload.fields([{ name: 'resume', maxCount: 1 }, {
   }
 });
 
-app.get('/api/seeker/activity-radar', async (req, res) => {
-  const { email } = req.query;
-  if (!email) return res.status(400).json({ error: "Email is required" });
+app.get('/api/seeker/activity-radar', requireRole('seeker'), async (req, res) => {
+  const { email } = req.user;
 
   try {
     const seeker = await Seeker.findOne({ email });
@@ -276,9 +291,8 @@ app.post('/api/employer/login', authLimiter, async (req, res) => {
 });
 
 /* ----------------------------- JOB ROUTES ------------------------------ */
-app.get("/api/jobs/employer-jobs", async (req, res) => {
-  const { email } = req.query;
-  if (!email) return res.status(400).json({ error: "Email required" });
+app.get("/api/jobs/employer-jobs", requireRole('employer'), async (req, res) => {
+  const { email } = req.user;
 
   try {
     const jobs = await Job.find({ postedBy: email }).sort({ createdAt: -1 });
@@ -296,12 +310,11 @@ app.get("/api/jobs/employer-jobs", async (req, res) => {
   }
 });
 
-app.post('/api/jobs', async (req, res) => {
-  const { title, company, location, type, salary, description, postedBy } = req.body;
-  if (!postedBy) return res.status(400).json({ error: "Missing postedBy" });
+app.post('/api/jobs', requireRole('employer'), async (req, res) => {
+  const { title, company, location, type, salary, description } = req.body;
 
   try {
-    const newJob = await Job.create({ title, company, location, type, salary, description, postedBy });
+    const newJob = await Job.create({ title, company, location, type, salary, description, postedBy: req.user.email });
     res.status(201).json(newJob);
   } catch (error) {
     res.status(500).send(error.message);
@@ -317,17 +330,21 @@ app.get('/api/jobs', async (req, res) => {
   }
 });
 
-app.put('/api/jobs/:id', async (req, res) => {
+app.put('/api/jobs/:id', requireRole('employer', 'admin'), async (req, res) => {
+  // postedBy is left out so a job can't be moved to another account
+  const { title, company, location, type, salary, description } = req.body;
   try {
-    const updated = await Job.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    if (req.user.role !== 'admin' && !(await ownsJob(req.user, req.params.id))) return res.status(403).json(NOT_YOURS);
+    const updated = await Job.findByIdAndUpdate(req.params.id, { title, company, location, type, salary, description }, { new: true });
     res.json(updated);
   } catch (error) {
     res.status(500).send(error.message);
   }
 });
 
-app.delete('/api/jobs/:id', async (req, res) => {
+app.delete('/api/jobs/:id', requireRole('employer', 'admin'), async (req, res) => {
   try {
+    if (req.user.role !== 'admin' && !(await ownsJob(req.user, req.params.id))) return res.status(403).json(NOT_YOURS);
     await Job.findByIdAndDelete(req.params.id);
     res.send("Job deleted successfully!");
   } catch (error) {
@@ -346,11 +363,13 @@ app.get('/api/jobs/:id', async (req, res) => {
 });
 
 /* --------------------------- APPLICATION ROUTES ------------------------- */
-app.post("/api/apply", async (req, res) => {
-  const { jobId, userEmail } = req.body;
-  if (!jobId || !userEmail) return res.status(400).json({ error: "Missing jobId or userEmail" });
+app.post("/api/apply", requireRole('seeker'), async (req, res) => {
+  const { jobId } = req.body;
+  const userEmail = req.user.email;
+  if (!jobId) return res.status(400).json({ error: "Missing jobId" });
 
   try {
+    if (!(await Job.exists({ _id: String(jobId) }))) return res.status(404).json({ error: "Job not found" });
     const exists = await AppliedJob.findOne({ jobId, userEmail });
     if (exists) return res.status(409).json({ message: "Already applied" });
 
@@ -361,15 +380,16 @@ app.post("/api/apply", async (req, res) => {
   }
 });
 
-app.delete("/api/withdraw-application", async (req, res) => {
-  const { jobId, email } = req.body;
+app.delete("/api/withdraw-application", requireRole('seeker'), async (req, res) => {
+  const { jobId } = req.body;
+  const { email } = req.user;
 
-  if (!jobId || !email) {
-    return res.status(400).json({ error: "Missing jobId or email" });
+  if (!jobId) {
+    return res.status(400).json({ error: "Missing jobId" });
   }
 
   try {
-    const deleted = await AppliedJob.findOneAndDelete({ jobId, userEmail: email });
+    const deleted = await AppliedJob.findOneAndDelete({ jobId: String(jobId), userEmail: String(email) });
 
     if (!deleted) {
       return res.status(404).json({ error: "Application not found" });
@@ -383,9 +403,8 @@ app.delete("/api/withdraw-application", async (req, res) => {
 });
 
 
-app.get("/api/applied-jobs", async (req, res) => {
-  const { email } = req.query;
-  if (!email) return res.status(400).json({ error: "Email required" });
+app.get("/api/applied-jobs", requireRole('seeker'), async (req, res) => {
+  const { email } = req.user;
 
   try {
     const appliedJobs = await AppliedJob.find({ userEmail: email }).populate("jobId");
@@ -405,21 +424,21 @@ app.get("/api/applied-jobs", async (req, res) => {
   }
 });
 
-app.put("/api/applicant/status", async (req, res) => {
+app.put("/api/applicant/status", requireRole('employer'), async (req, res) => {
   const { jobId, email, status } = req.body;
   if (!jobId || !email || !status) return res.status(400).json({ error: "Missing jobId, email, or status" });
 
   try {
+    if (!(await ownsJob(req.user, jobId))) return res.status(403).json(NOT_YOURS);
     const updated = await AppliedJob.findOneAndUpdate(
-      { jobId, userEmail: email },
+      { jobId: String(jobId), userEmail: String(email) },
       { status },
       { new: true }
     ).populate('jobId');
     if (!updated) return res.status(404).json({ error: "Application not found" });
 
     // Emit live update
-    const io = req.app.get('socketio');
-    io.emit('application-updated', { email, jobId, status });
+    notifySeeker({ email, jobId, status });
 
     res.json({ message: "Status updated", application: updated });
   } catch (err) {
@@ -427,11 +446,12 @@ app.put("/api/applicant/status", async (req, res) => {
   }
 });
 
-app.get("/api/applicant", async (req, res) => {
+app.get("/api/applicant", requireRole('employer'), async (req, res) => {
   const { jobId } = req.query;
   if (!jobId) return res.status(400).json({ error: "Missing jobId" });
 
   try {
+    if (!(await ownsJob(req.user, jobId))) return res.status(403).json(NOT_YOURS);
     const applications = await AppliedJob.find({ jobId });
     const applicants = await Promise.all(
       applications.map(async (app) => {
@@ -458,21 +478,21 @@ app.get("/api/applicant", async (req, res) => {
   }
 });
 
-app.delete("/api/applicant", async (req, res) => {
+app.delete("/api/applicant", requireRole('employer'), async (req, res) => {
   const { jobId, email } = req.query;
   if (!jobId || !email) return res.status(400).json({ error: "Missing jobId or email" });
 
   try {
+    if (!(await ownsJob(req.user, jobId))) return res.status(403).json(NOT_YOURS);
     const updated = await AppliedJob.findOneAndUpdate(
-      { jobId, userEmail: email },
+      { jobId: String(jobId), userEmail: String(email) },
       { status: "rejected" },
       { new: true }
     );
     if (!updated) return res.status(404).json({ error: "Application not found" });
 
     // Emit live update
-    const io = req.app.get('socketio');
-    io.emit('application-updated', { email, jobId, status: "rejected" });
+    notifySeeker({ email, jobId, status: "rejected" });
 
     res.json({ message: "Applicant rejected", application: updated });
   } catch (err) {
@@ -480,9 +500,8 @@ app.delete("/api/applicant", async (req, res) => {
   }
 });
 
-app.get("/api/stats/interview-count", async (req, res) => {
-  const { email } = req.query;
-  if (!email) return res.status(400).json({ error: "Email required" });
+app.get("/api/stats/interview-count", requireRole('employer'), async (req, res) => {
+  const { email } = req.user;
 
   try {
     const jobs = await Job.find({ postedBy: email });
@@ -494,9 +513,8 @@ app.get("/api/stats/interview-count", async (req, res) => {
   }
 });
 
-app.get("/api/employer/dashboard-data", async (req, res) => {
-  const { email } = req.query;
-  if (!email) return res.status(400).json({ error: "Email required" });
+app.get("/api/employer/dashboard-data", requireRole('employer'), async (req, res) => {
+  const { email } = req.user;
 
   try {
     const jobs = await Job.find({ postedBy: email }).sort({ createdAt: -1 }).lean();
@@ -529,9 +547,8 @@ app.get("/api/employer/dashboard-data", async (req, res) => {
 });
 
 /* ---------------------- EMPLOYER PROFILE ---------------------- */
-app.get("/api/employer/profile", async (req, res) => {
-  const { email } = req.query;
-  if (!email) return res.status(400).json({ error: "Email required" });
+app.get("/api/employer/profile", requireRole('employer'), async (req, res) => {
+  const { email } = req.user;
 
   try {
     const employer = await Employer.findOne({ email });
@@ -549,7 +566,7 @@ app.get("/api/employer/profile", async (req, res) => {
 /* --------------------------- INTERVIEW ROUTES --------------------------- */
 
 // Create interview and update applicant status
-app.post('/api/interviews', async (req, res) => {
+app.post('/api/interviews', requireRole('employer'), async (req, res) => {
   const { jobId, seekerEmail, interviewDate, interviewTime, mode, link, message } = req.body;
 
   if (!jobId || !seekerEmail || !interviewDate || !interviewTime || !mode) {
@@ -557,6 +574,8 @@ app.post('/api/interviews', async (req, res) => {
   }
 
   try {
+    if (!(await ownsJob(req.user, jobId))) return res.status(403).json(NOT_YOURS);
+    if (!(await AppliedJob.exists({ jobId: String(jobId), userEmail: String(seekerEmail) }))) return res.status(404).json({ error: "Application not found" });
     const interview = new Interview({
       jobId,
       seekerEmail,
@@ -575,8 +594,7 @@ app.post('/api/interviews', async (req, res) => {
     );
 
     // Emit live update
-    const io = req.app.get('socketio');
-    io.emit('application-updated', { email: seekerEmail, jobId, status: "interview scheduled", interview });
+    notifySeeker({ email: seekerEmail, jobId, status: "interview scheduled", interview });
 
     res.status(201).json({ message: "Interview scheduled", interview });
   } catch (err) {
@@ -585,22 +603,22 @@ app.post('/api/interviews', async (req, res) => {
 });
 
 // Update interview
-app.put('/api/interviews/:id', async (req, res) => {
+app.put('/api/interviews/:id', requireRole('employer'), async (req, res) => {
   const { id } = req.params;
   const { interviewDate, interviewTime, mode, link, message } = req.body;
 
   try {
+    const existing = await Interview.findById(id);
+    if (!existing) return res.status(404).json({ error: "Interview not found" });
+    if (!(await ownsJob(req.user, existing.jobId))) return res.status(403).json(NOT_YOURS);
     const updated = await Interview.findByIdAndUpdate(
       id,
       { interviewDate, interviewTime, mode, link, message },
       { new: true }
     );
-    
-    if (!updated) return res.status(404).json({ error: "Interview not found" });
 
     // Emit live update
-    const io = req.app.get('socketio');
-    io.emit('application-updated', { email: updated.seekerEmail, jobId: updated.jobId, status: "interview scheduled", interview: updated });
+    notifySeeker({ email: updated.seekerEmail, jobId: updated.jobId, status: "interview scheduled", interview: updated });
 
     res.json({ message: "Interview updated", interview: updated });
   } catch (err) {
@@ -609,9 +627,8 @@ app.put('/api/interviews/:id', async (req, res) => {
 });
 
 // Get interviews for a specific seeker (used in AppliedJobs)
-app.get('/api/interviews', async (req, res) => {
-  const { email } = req.query;
-  if (!email) return res.status(400).json({ error: "Email required" });
+app.get('/api/interviews', requireRole('seeker'), async (req, res) => {
+  const { email } = req.user;
 
   try {
     const interviews = await Interview.find({ seekerEmail: email }).populate("jobId");
@@ -622,11 +639,12 @@ app.get('/api/interviews', async (req, res) => {
 });
 
 // Get interviews for a specific job (used in ApplicantListPage)
-app.get('/api/interviews/job/:jobId', async (req, res) => {
+app.get('/api/interviews/job/:jobId', requireRole('employer'), async (req, res) => {
   const { jobId } = req.params;
   if (!jobId) return res.status(400).json({ error: "Job ID required" });
 
   try {
+    if (!(await ownsJob(req.user, jobId))) return res.status(403).json(NOT_YOURS);
     const interviews = await Interview.find({ jobId }).populate("jobId");
     res.json(interviews);
   } catch (err) {

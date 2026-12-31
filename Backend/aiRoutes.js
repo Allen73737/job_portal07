@@ -130,7 +130,8 @@ Original Bullet: "${bulletPoint}"`;
 // 3. Smart AI Job Matcher
 router.post('/match', async (req, res) => {
     try {
-        const { userProfile, jobs, email } = req.body;
+        const { userProfile, jobs } = req.body;
+        const email = req.user.role === 'seeker' ? req.user.email : null;
         
         if (!jobs || !Array.isArray(jobs) || jobs.length === 0) {
             return res.json({ matches: [] });
@@ -273,8 +274,8 @@ Output Format MUST be exactly this JSON object, and it MUST contain exactly ${jo
         });
         
         // Optionally save these offline matches to the DB just like the real ones
-        if (req.body.email) {
-           Seeker.findOne({ email: req.body.email }).then(seeker => {
+        if (req.user.role === 'seeker') {
+           Seeker.findOne({ email: req.user.email }).then(seeker => {
                if (seeker) {
                    if (!seeker.aiMatches) seeker.aiMatches = [];
                    fallbackMatches.forEach(fm => {
