@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { FiBriefcase, FiCalendar, FiFileText, FiGrid, FiLogOut, FiMoon, FiPlusCircle, FiSearch, FiSend, FiSun, FiUser, FiUsers } from 'react-icons/fi';
+import { FiBookmark, FiBriefcase, FiCalendar, FiFileText, FiGrid, FiLogOut, FiMoon, FiPlusCircle, FiSearch, FiSend, FiSun, FiUser, FiUsers } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import AIHeadhunter from './components/Job/AIHeadhunter';
 import { useScrollReveal } from './motion';
 import { currentRole, endSession } from './session';
+
+const QuickSearch = lazy(() => import('./components/QuickSearch'));
+const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 const NAV = {
   visitor: [
@@ -49,6 +52,17 @@ export default function GlobalLayout({ children }) {
     return () => window.removeEventListener('session-ended', onEnd);
   }, [navigate]);
 
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key?.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      if (!document.querySelector('dialog[open]')) setSearching(true);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const toggleTheme = () => {
     document.documentElement.classList.toggle('dark', !dark);
     localStorage.setItem('theme', dark ? 'light' : 'dark');
@@ -81,6 +95,7 @@ export default function GlobalLayout({ children }) {
             ))}
           </nav>
 
+          <button onClick={() => setSearching(true)} className={`btn-icon ${signedIn ? '' : 'max-[419px]:hidden'}`} aria-label="Quick search" title={`Quick search (${isMac ? '⌘' : 'Ctrl+'}K)`}><FiSearch size={19} /></button>
           <button onClick={toggleTheme} className="btn-icon" aria-label={dark ? 'Use light theme' : 'Use dark theme'}>
             {dark ? <FiSun size={19} /> : <FiMoon size={19} />}
           </button>
@@ -113,6 +128,16 @@ export default function GlobalLayout({ children }) {
         </nav>
       )}
 
+      {searching && (
+        <Suspense fallback={null}>
+          <QuickSearch onClose={() => setSearching(false)} actions={[
+            ...items,
+            ...(role === 'seeker' ? [{ to: '/all-jobs?saved=1', label: 'Saved jobs', icon: FiBookmark }, { to: '/editprofile', label: 'Edit profile', icon: FiUser }] : []),
+            { label: dark ? 'Use light theme' : 'Use dark theme', icon: dark ? FiSun : FiMoon, run: toggleTheme },
+            ...(signedIn ? [{ label: 'Sign out', icon: FiLogOut, run: signOut }] : []),
+          ]} />
+        </Suspense>
+      )}
       {role !== 'admin' && <AIHeadhunter aboveTabs={signedIn} />}
     </div>
   );
