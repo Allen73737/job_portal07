@@ -71,10 +71,8 @@ const notifySeeker = async (update) => {
 
 // Employers can only manage jobs they posted themselves
 const ownsJob = (user, jobId) => Job.exists({ _id: String(jobId), postedBy: user.email });
-// Jobs people can still apply for
-const today = () => new Date().toISOString().slice(0, 10);
-const openJobs = () => ({ closed: { $ne: true }, $or: [{ deadline: { $in: [null, ''] } }, { deadline: { $gte: today() } }] });
-const isOpen = (job) => !job.closed && (!job.deadline || job.deadline >= today());
+const { router: jobListRoutes, openJobs, isOpen } = require('./jobList');
+const { forget } = require('./cache');
 const cleanDeadline = (value) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '');
 const NOT_YOURS = { error: "This job isn't yours to manage" };
 const port = process.env.PORT || 5005;
@@ -342,6 +340,8 @@ app.post('/api/employer/login', authLimiter, async (req, res) => {
 });
 
 /* ----------------------------- JOB ROUTES ------------------------------ */
+app.use('/api/jobs', jobListRoutes);
+
 app.get("/api/jobs/employer-jobs", requireRole('employer'), async (req, res) => {
   const { email } = req.user;
 
@@ -366,6 +366,7 @@ app.post('/api/jobs', requireRole('employer'), async (req, res) => {
 
   try {
     const newJob = await Job.create({ title, company, location, type, salary, description, deadline: cleanDeadline(deadline), postedBy: req.user.email });
+    await forget('jobs');
     res.status(201).json(newJob);
     jobAlerts.announce(newJob);
   } catch (error) {
@@ -387,7 +388,8 @@ app.put('/api/jobs/:id', requireRole('employer', 'admin'), async (req, res) => {
   const { title, company, location, type, salary, description, deadline } = req.body;
   try {
     if (req.user.role !== 'admin' && !(await ownsJob(req.user, req.params.id))) return res.status(403).json(NOT_YOURS);
-    const updated = await Job.findByIdAndUpdate(req.params.id, { title, company, location, type, salary, description, ...(deadline !== undefined && { deadline: cleanDeadline(deadline) }) }, { new: true });
+    const updated = await Job.findByIdAndUpdate(req.params.id, { title, company, location, type, salary, description, ...(deadline !== undefined && { deadline: cleanDeadline(deadline) }), ...(salary !== undefined && { salaryMin: Job.salaryNumber(salary) }) }, { new: true });
+    await forget('jobs');
     res.json(updated);
   } catch (error) {
     res.status(500).send(error.message);
@@ -403,6 +405,7 @@ app.put('/api/jobs/:id/closed', requireRole('employer'), async (req, res) => {
     // Reopening after the deadline would leave the job hidden, so the old date goes
     if (!closed && !isOpen(job)) job.deadline = '';
     await job.save();
+    await forget('jobs');
     res.json(job);
   } catch (error) {
     res.status(500).json({ error: "Failed to update the job" });
@@ -418,6 +421,7 @@ app.delete('/api/jobs/:id', requireRole('employer', 'admin'), async (req, res) =
   try {
     if (req.user.role !== 'admin' && !(await ownsJob(req.user, req.params.id))) return res.status(403).json(NOT_YOURS);
     await Job.findByIdAndDelete(req.params.id);
+    await forget('jobs');
     res.send("Job deleted successfully!");
   } catch (error) {
     res.status(500).send(error.message);
@@ -806,14 +810,8 @@ app.delete("/api/admin/users/:email", async (req, res) => {
 // ✅ Admin - Get all job posts
 app.get("/api/admin/jobs", async (req, res) => {
   try {
-    const jobs = await Job.find().select("title company");
-    const result = jobs.map(job => ({
-      id: job._id,
-      title: job.title,
-      company: job.company,
-      status: "Active"
-    }));
-    res.json(result);
+    const jobs = await Job.find().select("title company createdAt postedAt closed deadline").sort({ createdAt: -1 }).lean();
+    res.json(jobs.map(job => ({ ...job, id: job._id, status: isOpen(job) ? "Active" : "Closed" })));
   } catch (error) {
     res.status(500).json({ error: "Failed to fetch jobs" });
   }
@@ -824,6 +822,7 @@ app.delete("/api/admin/jobs/:id", async (req, res) => {
   try {
     const deleted = await Job.findByIdAndDelete(req.params.id);
     if (!deleted) return res.status(404).json({ error: "Job not found" });
+    await forget('jobs');
     res.json({ message: "Job deleted successfully" });
   } catch (error) {
     res.status(500).json({ error: "Delete failed" });
