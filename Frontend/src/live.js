@@ -42,7 +42,7 @@ export function useLiveSession(role) {
     refresh();
     import('socket.io-client').then(({ io }) => {
       if (left) return;
-      socket = io(API, { auth: { token: tokenFor(role) } });
+      socket = io(API, { auth: { token: tokenFor(role) }, transports: ['websocket', 'polling'] });
       EVENTS.forEach((name) => socket.on(name, (detail) => window.dispatchEvent(new CustomEvent(`live:${name}`, { detail }))));
       socket.io.on('reconnect', refresh); // catch up on anything missed
     }).catch((err) => console.error(err));

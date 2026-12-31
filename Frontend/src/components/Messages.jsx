@@ -21,12 +21,16 @@ function Conversation({ role, jobId, email, onBack }) {
   useLiveEvent('message', (m) => { if (m.jobId === jobId && (role === 'seeker' || m.seekerEmail === email)) load(); });
 
   const send = async (text) => {
+    // Shown at once, and swapped for the stored copy, which may arrive over the live connection first
+    const draft = { _id: `draft-${Date.now()}`, from: role, text, createdAt: new Date().toISOString() };
+    const without = (list) => list.filter((m) => m._id !== draft._id);
+    setThread((prev) => ({ ...prev, messages: [...prev.messages, draft] }));
     try {
       const { data } = await axios.post(API, { jobId, email, text });
-      // The live copy may have arrived first
-      setThread((prev) => (prev.messages.some((m) => m._id === data._id) ? prev : { ...prev, messages: [...prev.messages, data] }));
+      setThread((prev) => ({ ...prev, messages: [...without(prev.messages).filter((m) => m._id !== data._id), data] }));
     } catch (err) {
       console.error(err);
+      setThread((prev) => ({ ...prev, messages: without(prev.messages) }));
       toast.error("Your message wasn't sent. Please try again.");
       return false;
     }
