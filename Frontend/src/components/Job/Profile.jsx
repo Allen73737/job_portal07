@@ -2,9 +2,41 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import toast from 'react-hot-toast';
-import { FiEdit2, FiFileText, FiLinkedin, FiMapPin } from 'react-icons/fi';
+import { FiCheck, FiEdit2, FiFileText, FiLinkedin, FiMapPin } from 'react-icons/fi';
 import ResumeModal from './ResumeModal';
 import { Field, SkeletonRows, Spinner } from '../ui';
+
+/** What employers look for, and what is still missing. */
+function ProfileStrength({ user }) {
+  const parts = [
+    ['Resume', user.resume?.data, 'a resume'],
+    ['Photo', user.profilePhoto?.data, 'a photo'],
+    ['Bio', (user.bio || '').trim().length >= 80, 'a bio of a few sentences'],
+    ['Location', user.location, 'your location'],
+    ['LinkedIn', user.linkedin, 'your LinkedIn'],
+  ];
+  const done = parts.filter(([, ok]) => ok).length;
+  return (
+    <section className="card p-5">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="text-xl">Profile strength</h2>
+        <span className="font-semibold tabular-nums">{done} of {parts.length}</span>
+      </div>
+      <div className="mt-3 flex gap-1" aria-hidden="true">
+        {parts.map(([label], i) => <span key={label} className={`h-2 flex-1 rounded-sm ${i < done ? 'bg-mark' : 'bg-sunken'}`} />)}
+      </div>
+      {done === parts.length ? <p className="mt-3 text-soft">Everything employers look for is here.</p> : (
+        <ul className="mt-3 space-y-1">
+          {parts.map(([label, ok, add]) => (
+            <li key={label} className={`flex min-h-8 items-center gap-2 ${ok ? 'text-soft' : ''}`}>
+              {ok ? <><FiCheck className="shrink-0 text-good" aria-label="Done" /> {label}</> : <Link to="/editprofile" className="link">Add {add}</Link>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 export default function UserProfile() {
   const [user, setUser] = useState(null);
@@ -122,6 +154,7 @@ export default function UserProfile() {
         </div>
 
         <aside className="space-y-6">
+          <ProfileStrength user={user} />
           <section className="card p-5">
             <h2 className="text-xl">Resume</h2>
             {resumeData ? (
