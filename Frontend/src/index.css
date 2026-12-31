@@ -1,222 +1,213 @@
 @import "tailwindcss";
+@plugin "@tailwindcss/typography";
 @custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
-  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
-  
-  --color-primary-50: #eff6ff;
-  --color-primary-100: #dbeafe;
-  --color-primary-200: #bfdbfe;
-  --color-primary-300: #93c5fd;
-  --color-primary-400: #60a5fa;
-  --color-primary-500: #3b82f6;
-  --color-primary-600: #2563eb;
-  --color-primary-700: #1d4ed8;
-  --color-primary-800: #1e40af;
-  --color-primary-900: #1e3a8a;
+:root {
+  color-scheme: light;
+  --paper: #ffffff;
+  --raised: #ffffff;
+  --sunken: #f2f4f3;
+  --line: #d9dddb;
+  --ink: #16181a;
+  --soft: #555c60;
+  --mark: #ffc21a;
+  --mark-soft: #fff0c2;
+  --on-mark-soft: #664a00;
+  --good: #14653d;
+  --good-soft: #def2e7;
+  --bad: #ad2419;
+  --bad-soft: #fde8e5;
+  --action: #16181a;
+  --on-action: #ffffff;
+}
 
-  --color-dark-bg: #0f172a;
-  --color-dark-surface: #1e293b;
-  --color-dark-border: #334155;
+.dark {
+  color-scheme: dark;
+  --paper: #121415;
+  --raised: #1a1d1f;
+  --sunken: #22272a;
+  --line: #343a3d;
+  --ink: #f0f2f1;
+  --soft: #a5adb1;
+  --mark-soft: #3b2f0c;
+  --on-mark-soft: #ffd663;
+  --good: #82d8a8;
+  --good-soft: #17321f;
+  --bad: #ff9f96;
+  --bad-soft: #3c1a17;
+  --action: #ffc21a;
+  --on-action: #16181a;
+}
+
+@theme inline {
+  --font-sans: "Barlow", system-ui, sans-serif;
+  --font-display: "Barlow Semi Condensed", "Barlow", system-ui, sans-serif;
+  --color-paper: var(--paper);
+  --color-raised: var(--raised);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-mark: var(--mark);
+  --color-on-mark: #16181a;
+  --color-mark-soft: var(--mark-soft);
+  --color-on-mark-soft: var(--on-mark-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
 }
 
 @layer base {
-  :root {
-    color-scheme: light dark;
-  }
-  
   html {
-    scroll-behavior: smooth;
+    overflow-y: scroll;
+    scrollbar-color: var(--line) transparent;
+    -webkit-tap-highlight-color: transparent;
   }
-
+  html:has(dialog[open]) {
+    overflow: hidden;
+    scrollbar-gutter: stable;
+  }
   body {
-    @apply bg-[#f0f4f8] text-slate-900 antialiased font-sans transition-colors duration-300;
+    @apply bg-paper text-ink font-sans antialiased;
   }
-
-  .dark body {
-    @apply bg-dark-bg text-slate-100;
+  h1, h2, h3 {
+    @apply font-display font-semibold;
+    line-height: 1.12;
+    text-wrap: balance;
   }
-
-  h1, h2, h3, h4, h5, h6 {
-    @apply font-semibold tracking-tight;
+  button, summary, label[for], select {
+    cursor: pointer;
   }
-
-  /* GPU acceleration hints for glassmorphism elements */
-  .glass-accelerated {
-    transform: translateZ(0);
-    backface-visibility: hidden;
+  button:disabled {
+    cursor: not-allowed;
   }
-
-  /* Light mode ambient dot-grid pattern */
-  .light-dot-grid {
-    background-image: radial-gradient(circle, rgba(59, 130, 246, 0.08) 1px, transparent 1px);
-    background-size: 32px 32px;
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
   }
-
-  /* Light mode subtle mesh gradient background */
-  .light-mesh-bg {
-    background:
-      radial-gradient(ellipse 80% 60% at 10% 20%, rgba(59, 130, 246, 0.08), transparent),
-      radial-gradient(ellipse 60% 80% at 90% 80%, rgba(139, 92, 246, 0.06), transparent),
-      radial-gradient(ellipse 50% 50% at 50% 50%, rgba(14, 165, 233, 0.04), transparent);
-  }
-
-
-  /* Fix Webkit/Chrome Ugly Autofill Background */
-  input:-webkit-autofill,
-  input:-webkit-autofill:hover, 
-  input:-webkit-autofill:focus, 
-  input:-webkit-autofill:active,
-  input:-internal-autofill-selected,
-  textarea:-webkit-autofill,
-  textarea:-webkit-autofill:hover,
-  textarea:-webkit-autofill:focus,
-  textarea:-webkit-autofill:active {
-    -webkit-background-clip: text !important;
-    -webkit-text-fill-color: inherit !important;
-    transition: background-color 9999s ease-in-out 0s !important;
-    box-shadow: inset 0 0 20px 20px transparent !important;
-  }
-
-  /* Interactive Spotlight Text Selection */
   ::selection {
-    background: rgba(59, 130, 246, 0.4);
-    color: white;
-    text-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+    background: var(--mark);
+    color: #16181a;
   }
-  
-  .dark ::selection {
-    background: rgba(59, 130, 246, 0.6);
-    color: white;
-    text-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
-  }
-
-  /* Dynamic Glassmorphic Scrollbar */
-  ::-webkit-scrollbar {
-    width: 12px;
-    background: transparent;
-  }
-
-  ::-webkit-scrollbar-track {
-    background: rgba(226, 232, 240, 0.3);
-    border-radius: 10px;
-  }
-
-  .dark ::-webkit-scrollbar-track {
-    background: rgba(15, 23, 42, 0.3);
-  }
-
-  ::-webkit-scrollbar-thumb {
-    background: rgba(148, 163, 184, 0.4);
-    border-radius: 10px;
-    border: 3px solid transparent;
-    background-clip: padding-box;
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    background: rgba(59, 130, 246, 0.8);
-    border: 3px solid transparent;
-    background-clip: padding-box;
-  }
-
-  .dark ::-webkit-scrollbar-thumb {
-    background: rgba(51, 65, 85, 0.5);
-    border: 3px solid transparent;
-    background-clip: padding-box;
-  }
-
-  .dark ::-webkit-scrollbar-thumb:hover {
-    background: rgba(59, 130, 246, 0.8);
+  ::placeholder {
+    color: var(--soft);
+    opacity: 1;
   }
 }
 
-/* Premium utility classes */
-@layer utilities {
-  .glass-panel {
-    @apply bg-white/70 backdrop-blur-xl border border-white/40 shadow-xl;
+@layer components {
+  .page {
+    @apply mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10;
   }
-  .dark .glass-panel {
-    @apply bg-dark-surface/70 border-white/10 shadow-black/50;
+  .card {
+    @apply rounded-xl border border-line bg-raised;
   }
-  
-  .glass-card {
-    @apply bg-white/80 backdrop-blur-lg border border-slate-200/50 shadow-lg hover:shadow-xl transition-all duration-300 rounded-3xl;
-    box-shadow: 0 8px 32px rgba(59, 130, 246, 0.06), 0 2px 8px rgba(0, 0, 0, 0.04);
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-center font-semibold;
+    transition: background-color 0.15s, border-color 0.15s, opacity 0.15s, transform 0.1s;
   }
-  .glass-card:hover {
-    box-shadow: 0 16px 48px rgba(59, 130, 246, 0.1), 0 4px 16px rgba(0, 0, 0, 0.06);
+  .btn:active:not(:disabled) {
+    transform: scale(0.98);
   }
-  .dark .glass-card {
-    @apply bg-dark-surface/80 border-slate-700/50 shadow-black/30 hover:shadow-black/50;
+  .btn:disabled {
+    opacity: 0.55;
   }
-  
-  .premium-button-primary {
-    @apply bg-primary-600 text-white font-bold px-6 py-3 rounded-2xl shadow-lg shadow-primary-600/30 transition-all duration-300 transform active:scale-95;
+  .btn-primary {
+    background: var(--action);
+    color: var(--on-action);
   }
-  .premium-button-primary:hover {
-    @apply bg-primary-500 -translate-y-1 scale-105 shadow-2xl shadow-primary-600/50 brightness-110;
+  .btn-mark {
+    @apply bg-mark text-on-mark;
   }
-  
-  .premium-button-outline {
-    @apply bg-white text-slate-800 font-bold px-6 py-3 rounded-2xl shadow-sm border border-slate-200 transition-all duration-300 transform active:scale-95;
+  .btn-quiet {
+    @apply border border-line bg-raised text-ink;
   }
-  .premium-button-outline:hover {
-    @apply bg-slate-50 -translate-y-1 scale-105 shadow-xl border-slate-300;
+  .btn-danger {
+    @apply border border-line bg-raised text-bad;
   }
-  .dark .premium-button-outline {
-    @apply bg-dark-surface text-slate-100 border-slate-700;
+  .btn-icon {
+    @apply inline-grid size-11 shrink-0 place-items-center rounded-lg text-soft;
+    transition: background-color 0.15s, color 0.15s;
   }
-  .dark .premium-button-outline:hover {
-    @apply bg-slate-800 border-primary-500 shadow-xl shadow-primary-500/20 brightness-110;
+  @media (hover: hover) {
+    .btn-primary:hover:not(:disabled) {
+      background: color-mix(in oklab, var(--action) 86%, var(--paper));
+    }
+    .btn-mark:hover:not(:disabled) {
+      background: #ffd04d;
+    }
+    .btn-quiet:hover:not(:disabled) {
+      @apply border-ink;
+    }
+    .btn-danger:hover:not(:disabled) {
+      @apply border-bad bg-bad-soft;
+    }
+    .btn-icon:hover {
+      @apply bg-sunken text-ink;
+    }
+  }
+  .input {
+    @apply min-h-11 w-full rounded-lg border border-line bg-raised px-3 py-2 text-base text-ink;
+    transition: border-color 0.15s;
+  }
+  .input:hover {
+    border-color: var(--soft);
+  }
+  .input:focus {
+    outline: 2px solid var(--ink);
+    outline-offset: -1px;
+  }
+  .input:disabled {
+    @apply cursor-not-allowed bg-sunken text-soft;
+  }
+  .tag {
+    @apply inline-flex items-center gap-1 rounded-md bg-sunken px-2 py-0.5 text-sm font-medium text-ink;
+  }
+  .link {
+    @apply font-semibold text-ink underline decoration-mark decoration-2 underline-offset-4;
+  }
+  .link:hover {
+    text-decoration-thickness: 3px;
+  }
+  .skeleton {
+    @apply rounded-md bg-sunken;
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  .modal {
+    @apply m-auto w-[calc(100%-2rem)] rounded-xl border border-line bg-raised p-0 text-ink;
+    max-height: min(88dvh, 54rem);
+    box-shadow: 0 24px 60px -12px rgb(0 0 0 / 0.35);
+    animation: rise 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .modal::backdrop {
+    background: rgb(10 12 13 / 0.6);
+    animation: fade 0.15s ease-out;
   }
 }
 
-/* GPU-Accelerated Float Animations for Ambient Orbs */
-@keyframes float-orb-1 {
-  0% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(60px, -40px, 0) scale(1.05); }
-  100% { transform: translate3d(0, 0, 0); }
+.page-in {
+  animation: fade 0.18s ease-out;
+}
+.rise {
+  animation: rise 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
-@keyframes float-orb-2 {
-  0% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(-50px, 60px, 0) scale(0.95); }
-  100% { transform: translate3d(0, 0, 0); }
+@keyframes fade {
+  from { opacity: 0; }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+}
+@keyframes pulse {
+  50% { opacity: 0.55; }
 }
 
-@keyframes float-orb-3 {
-  0% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(40px, 40px, 0) scale(1.1); }
-  100% { transform: translate3d(0, 0, 0); }
-}
-
-.animate-float-orb-1 {
-  animation: float-orb-1 25s ease-in-out infinite;
-}
-
-.animate-float-orb-2 {
-  animation: float-orb-2 20s ease-in-out infinite;
-}
-
-.animate-float-orb-3 {
-  animation: float-orb-3 15s ease-in-out infinite;
-}
-
-/* Smooth spinning for holographic preloader */
-@keyframes spin-custom {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-@keyframes spin-reverse-custom {
-  from { transform: rotate(360deg); }
-  to { transform: rotate(0deg); }
-}
-
-.animate-spin-custom {
-  animation: spin-custom 2s linear infinite;
-}
-
-.animate-spin-reverse-custom {
-  animation: spin-reverse-custom 4s linear infinite;
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

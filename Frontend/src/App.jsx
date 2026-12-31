@@ -1,74 +1,67 @@
-import React from 'react';
+import { lazy, Suspense } from 'react';
 import { Toaster } from 'react-hot-toast';
-import './App.css'
-import JobPostPage from './components/Employer/JobPostPage'
-import { Route, Routes, useLocation } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
-import Employerlogin from './components/SignIn/Employerlogin'
-import Jobseeker from './components/SignIn/Jobseeker'
-import Job from './components/Job/Job'
-import LandingPage from './components/SignIn/LandingPage'
-import EmployerDashboard from './components/Employer/EmployerDashboard';
-import Profile from './components/Job/Profile';
-import EditProfile from './components/Job/EditProfile';
-import AppliedJobs from './components/Job/AppliedJobs';
-import AdminLogin from './components/Admin/Adminlogin';
-import ApplicantListPage from './components/Employer/Applicantlistpage';
-import AdminDashboard from './components/Admin/AdminDashboard';
+import { Route, Routes, useLocation } from 'react-router-dom';
+import LandingPage from './components/SignIn/LandingPage';
 import ProtectedRoute from './components/ProtectedRoute';
-import AllJobs from './components/Job/AllJobs';
-import AIResumeStudio from './components/Resume/AIResumeStudio';
-import EmployerStatsPage from './components/Employer/EmployerStatsPage';
 import GlobalLayout from './GlobalLayout';
+import { SkeletonRows } from './components/ui';
+
+// Each screen loads on demand, so a visitor never downloads the dashboards.
+const JobPostPage = lazy(() => import('./components/Employer/JobPostPage'));
+const Employerlogin = lazy(() => import('./components/SignIn/Employerlogin'));
+const Jobseeker = lazy(() => import('./components/SignIn/Jobseeker'));
+const Job = lazy(() => import('./components/Job/Job'));
+const EmployerDashboard = lazy(() => import('./components/Employer/EmployerDashboard'));
+const Profile = lazy(() => import('./components/Job/Profile'));
+const EditProfile = lazy(() => import('./components/Job/EditProfile'));
+const AppliedJobs = lazy(() => import('./components/Job/AppliedJobs'));
+const AdminLogin = lazy(() => import('./components/Admin/Adminlogin'));
+const ApplicantListPage = lazy(() => import('./components/Employer/Applicantlistpage'));
+const AdminDashboard = lazy(() => import('./components/Admin/AdminDashboard'));
+const AllJobs = lazy(() => import('./components/Job/AllJobs'));
+const AIResumeStudio = lazy(() => import('./components/Resume/AIResumeStudio'));
+const EmployerStatsPage = lazy(() => import('./components/Employer/EmployerStatsPage'));
+
+const guard = (role, page) => <ProtectedRoute role={role}>{page}</ProtectedRoute>;
 
 function App() {
   const location = useLocation();
   return (
     <>
-      <Toaster 
-        position="top-center" 
+      <Toaster
+        position="top-center"
+        containerStyle={{ top: 76 }}
         toastOptions={{
-          style: {
-            background: 'rgba(15, 23, 42, 0.8)',
-            color: '#fff',
-            backdropFilter: 'blur(10px)',
-            border: '1px solid rgba(255,255,255,0.1)',
-            borderRadius: '16px',
-            boxShadow: '0 20px 40px rgba(0,0,0,0.4)',
-            padding: '16px 24px',
-            fontSize: '16px',
-            fontWeight: '600',
-            zIndex: 999999
-          },
-          success: { iconTheme: { primary: '#10b981', secondary: '#fff' } },
-          error: { iconTheme: { primary: '#ef4444', secondary: '#fff' } }
-        }} 
+          style: { background: 'var(--raised)', color: 'var(--ink)', border: '1px solid var(--line)', borderRadius: 10, fontWeight: 500, boxShadow: '0 10px 28px -8px rgb(0 0 0 / 0.3)' },
+          success: { iconTheme: { primary: 'var(--good)', secondary: 'var(--raised)' } },
+          error: { iconTheme: { primary: 'var(--bad)', secondary: 'var(--raised)' } },
+        }}
       />
       <GlobalLayout>
-        <div className="w-full h-full">
+        <Suspense fallback={<div className="page"><SkeletonRows /></div>}>
           <Routes location={location} key={location.pathname}>
-            <Route path='/editprofile' element={<ProtectedRoute role="seeker"><EditProfile/></ProtectedRoute>}/>
-            <Route path='/d' element={<ProtectedRoute role="employer"><EmployerDashboard/></ProtectedRoute>}/>
-            <Route path='/employer/stats/:type' element={<ProtectedRoute role="employer"><EmployerStatsPage/></ProtectedRoute>} />
-            <Route path='/applicant' element={<ProtectedRoute role="employer"><ApplicantListPage/></ProtectedRoute>}/>
-            <Route path="/applicant/:jobId" element={<ProtectedRoute role="employer"><ApplicantListPage /></ProtectedRoute>} />
-            <Route path='/ap' element={<ProtectedRoute role="seeker"><AppliedJobs/></ProtectedRoute>}/>
-            <Route path='/all-jobs' element={<AllJobs/>}/>
-            <Route path='/profile' element={<ProtectedRoute role="seeker"><Profile/></ProtectedRoute>}/>
-            <Route path='/resume-studio' element={<ProtectedRoute role="seeker"><AIResumeStudio/></ProtectedRoute>}/>
-            <Route path='/' element={<LandingPage/>}/>
-            <Route path="/job-post" element={<ProtectedRoute role="employer"><JobPostPage/></ProtectedRoute>}/>
-            <Route path="/e" element={<Employerlogin/>}/>
-            <Route path="/j" element={<Jobseeker/>}/>  
-            <Route path="/job" element={<ProtectedRoute role="seeker"><Job/></ProtectedRoute>} /> 
-            <Route path="/job-post/:jobId" element={<ProtectedRoute role="employer"><JobPostPage /></ProtectedRoute>} />
-            <Route path="/adl" element={<AdminLogin/>} /> 
-            <Route path="/adb" element={<ProtectedRoute role="admin"><AdminDashboard/></ProtectedRoute>} /> 
-          </Routes>   
-        </div>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/all-jobs" element={<AllJobs />} />
+            <Route path="/j" element={<Jobseeker />} />
+            <Route path="/job" element={guard('seeker', <Job />)} />
+            <Route path="/profile" element={guard('seeker', <Profile />)} />
+            <Route path="/editprofile" element={guard('seeker', <EditProfile />)} />
+            <Route path="/ap" element={guard('seeker', <AppliedJobs />)} />
+            <Route path="/resume-studio" element={guard('seeker', <AIResumeStudio />)} />
+            <Route path="/e" element={<Employerlogin />} />
+            <Route path="/d" element={guard('employer', <EmployerDashboard />)} />
+            <Route path="/employer/stats/:type" element={guard('employer', <EmployerStatsPage />)} />
+            <Route path="/applicant" element={guard('employer', <ApplicantListPage />)} />
+            <Route path="/applicant/:jobId" element={guard('employer', <ApplicantListPage />)} />
+            <Route path="/job-post" element={guard('employer', <JobPostPage />)} />
+            <Route path="/job-post/:jobId" element={guard('employer', <JobPostPage />)} />
+            <Route path="/adl" element={<AdminLogin />} />
+            <Route path="/adb" element={guard('admin', <AdminDashboard />)} />
+          </Routes>
+        </Suspense>
       </GlobalLayout>
     </>
-  )
+  );
 }
 
-export default App
+export default App;
