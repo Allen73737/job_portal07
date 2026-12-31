@@ -170,3 +170,53 @@
     @apply bg-slate-800 border-primary-500 shadow-xl shadow-primary-500/20 brightness-110;
   }
 }
+
+/* GPU-Accelerated Float Animations for Ambient Orbs */
+@keyframes float-orb-1 {
+  0% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(60px, -40px, 0) scale(1.05); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes float-orb-2 {
+  0% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(-50px, 60px, 0) scale(0.95); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes float-orb-3 {
+  0% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(40px, 40px, 0) scale(1.1); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+.animate-float-orb-1 {
+  animation: float-orb-1 25s ease-in-out infinite;
+}
+
+.animate-float-orb-2 {
+  animation: float-orb-2 20s ease-in-out infinite;
+}
+
+.animate-float-orb-3 {
+  animation: float-orb-3 15s ease-in-out infinite;
+}
+
+/* Smooth spinning for holographic preloader */
+@keyframes spin-custom {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes spin-reverse-custom {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+.animate-spin-custom {
+  animation: spin-custom 2s linear infinite;
+}
+
+.animate-spin-reverse-custom {
+  animation: spin-reverse-custom 4s linear infinite;
+}

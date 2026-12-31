@@ -36,18 +36,26 @@ const testimonialsData = [
 // 5. "Liquid Jelly" Magnetic Buttons
 const jellySpring = { type: "spring", stiffness: 300, damping: 10, mass: 0.8 };
 const MagneticJellyButton = memo(function MagneticJellyButton({ children, className, onClick, onMouseEnter, onMouseLeave }) {
-  const [position, setPosition] = useState({ x: 0, y: 0 });
-  const [isHovered, setIsHovered] = useState(false);
+  const mouseX = useMotionValue(0);
+  const mouseY = useMotionValue(0);
+  const hoverScale = useMotionValue(1);
+  
+  const springX = useSpring(mouseX, jellySpring);
+  const springY = useSpring(mouseY, jellySpring);
+  
+  const innerX = useTransform(springX, (x) => x * 0.2);
+  const innerY = useTransform(springY, (y) => y * 0.2);
+
   const ref = useRef(null);
   const rectRef = useRef(null);
 
   const handleMouseEnter = useCallback(() => {
-    setIsHovered(true);
+    hoverScale.set(1.05);
     if (ref.current) {
       rectRef.current = ref.current.getBoundingClientRect();
     }
     onMouseEnter?.();
-  }, [onMouseEnter]);
+  }, [onMouseEnter, hoverScale]);
 
   const handleMouse = useCallback((e) => {
     if (!rectRef.current && ref.current) {
@@ -58,15 +66,17 @@ const MagneticJellyButton = memo(function MagneticJellyButton({ children, classN
     const { height, width, left, top } = rectRef.current;
     const middleX = clientX - (left + width / 2);
     const middleY = clientY - (top + height / 2);
-    setPosition({ x: middleX * 0.3, y: middleY * 0.3 });
-  }, []);
+    mouseX.set(middleX * 0.3);
+    mouseY.set(middleY * 0.3);
+  }, [mouseX, mouseY]);
 
   const reset = useCallback(() => {
-    setPosition({ x: 0, y: 0 });
-    setIsHovered(false);
+    mouseX.set(0);
+    mouseY.set(0);
+    hoverScale.set(1);
     rectRef.current = null;
     onMouseLeave?.();
-  }, [onMouseLeave]);
+  }, [onMouseLeave, mouseX, mouseY, hoverScale]);
 
   return (
     <motion.button
@@ -76,18 +86,16 @@ const MagneticJellyButton = memo(function MagneticJellyButton({ children, classN
       onMouseMove={handleMouse}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={reset}
-      animate={{ 
-        x: position.x, 
-        y: position.y,
-        scale: isHovered ? 1.05 : 1,
+      style={{ 
+        x: springX, 
+        y: springY,
+        scale: hoverScale,
+        willChange: 'transform'
       }}
       whileTap={{ scale: 0.9, borderRadius: "2rem" }}
-      transition={jellySpring}
     >
       <motion.div
-        animate={{ x: position.x * 0.2, y: position.y * 0.2 }}
-        transition={jellySpring}
-        style={{ width: '100%', height: '100%' }}
+        style={{ x: innerX, y: innerY, width: '100%', height: '100%' }}
       >
         {children}
       </motion.div>
@@ -824,8 +832,8 @@ const TransformationEngine = () => {
   return (
     <div className="absolute inset-0 z-0 bg-[#0A0216] overflow-hidden flex items-center justify-center">
       {/* Morphing Blob Background (Static Optimized) */}
-      <div className="absolute w-[400px] h-[400px] bg-fuchsia-600/30 blur-[80px] rounded-[40%]" />
-      <div className="absolute w-[300px] h-[300px] bg-cyan-600/30 blur-[60px] rounded-[30%]" />
+      <div className="absolute w-[400px] h-[400px] bg-[radial-gradient(circle_at_center,rgba(217,70,239,0.15)_0%,transparent_70%)] rounded-[40%]" />
+      <div className="absolute w-[300px] h-[300px] bg-[radial-gradient(circle_at_center,rgba(6,182,212,0.15)_0%,transparent_70%)] rounded-[30%]" />
 
       {/* Central Transforming Geometric Core (Static Optimized) */}
       <div className="relative z-20 flex items-center justify-center rotate-45">
@@ -868,17 +876,20 @@ const CinematicMotionGraphic = () => {
 
   return (
     <div className="relative w-full max-w-[500px] xl:max-w-[700px] h-[600px] xl:h-[800px] rounded-[2.5rem] overflow-hidden shadow-[0_40px_100px_rgba(0,0,0,0.4)] dark:shadow-[0_40px_100px_rgba(0,0,0,0.8)] border border-slate-200/50 dark:border-white/10 group bg-slate-950">
-      {/* Dynamic Cinematic Carousel - Renders all scenes to avoid DOM destruction lag, fades opacity */}
+      {/* Dynamic Cinematic Carousel - ONLY renders the active scene in the DOM to avoid parallel animation layout recalculations */}
       <div className="absolute inset-0 z-0">
-        {engines.map((Engine, idx) => (
-          <div 
-            key={idx} 
-            className="absolute inset-0 transition-opacity duration-[1200ms] ease-in-out"
-            style={{ opacity: subtitleIndex === idx ? 1 : 0, pointerEvents: subtitleIndex === idx ? 'auto' : 'none' }}
+        <AnimatePresence mode="wait">
+          <motion.div 
+            key={subtitleIndex} 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.8, ease: "easeInOut" }}
+            className="absolute inset-0"
           >
-            {Engine}
-          </div>
-        ))}
+            {engines[subtitleIndex]}
+          </motion.div>
+        </AnimatePresence>
       </div>
 
       <div className="absolute top-0 left-0 w-full h-32 bg-gradient-to-b from-black/80 to-transparent z-10 pointer-events-none" />
@@ -965,8 +976,13 @@ function ScrollRevealText() {
 function HapticTestimonialCard({ testimonial }) {
   const ref = useRef(null);
   const rectRef = useRef(null);
-  const [rotateX, setRotateX] = useState(0);
-  const [rotateY, setRotateY] = useState(0);
+  
+  const mX = useMotionValue(0);
+  const mY = useMotionValue(0);
+  
+  const springConfig = { type: "spring", stiffness: 300, damping: 20 };
+  const rX = useSpring(mY, springConfig); // note: mouse Y drives rotateX (flip vertically)
+  const rY = useSpring(mX, springConfig); // note: mouse X drives rotateY
 
   const handleMouseEnter = () => {
     if (ref.current) {
@@ -981,13 +997,13 @@ function HapticTestimonialCard({ testimonial }) {
     if (!rectRef.current) return;
     const x = e.clientX - rectRef.current.left - rectRef.current.width / 2;
     const y = e.clientY - rectRef.current.top - rectRef.current.height / 2;
-    setRotateX(-y * 0.05);
-    setRotateY(x * 0.05);
+    mX.set(x * 0.05);
+    mY.set(-y * 0.05);
   };
 
   const handleMouseLeave = () => {
-    setRotateX(0);
-    setRotateY(0);
+    mX.set(0);
+    mY.set(0);
     rectRef.current = null;
   };
 
@@ -997,9 +1013,7 @@ function HapticTestimonialCard({ testimonial }) {
       onMouseEnter={handleMouseEnter}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
-      animate={{ rotateX, rotateY }}
-      transition={{ type: "spring", stiffness: 300, damping: 20 }}
-      style={{ transformStyle: "preserve-3d", perspective: 1000 }}
+      style={{ rotateX: rX, rotateY: rY, transformStyle: "preserve-3d", perspective: 1000 }}
       className="relative p-[2px] w-full h-full rounded-[2.5rem] shadow-2xl shadow-primary-600/10 z-20 group"
     >
       {/* Clipping Wrapper for 3D Border (Pure Blue) */}
@@ -1357,7 +1371,7 @@ export default function HomePage() {
             transition={{ duration: 15, repeat: Infinity, ease: "linear" }}
             className="absolute top-0 left-1/2 w-px h-32 bg-gradient-to-b from-transparent via-slate-400/50 dark:via-slate-500/50 to-transparent -translate-x-1/2 will-change-transform transform-gpu"
           />
-          <div className="absolute top-[20%] -left-[10vw] w-[20vw] h-[40vh] bg-slate-200/50 dark:bg-slate-800/30 blur-[100px] rounded-full mix-blend-multiply dark:mix-blend-overlay will-change-transform transform-gpu" />
+          <div className="absolute top-[20%] -left-[10vw] w-[20vw] h-[40vh] bg-[radial-gradient(circle_at_center,rgba(226,232,240,0.06)_0%,rgba(30,41,59,0.04)_50%,transparent_70%)] rounded-full mix-blend-multiply dark:mix-blend-overlay will-change-transform transform-gpu" />
         </div>
 
         {/* Architectural Edge Accents - Right */}
@@ -1367,7 +1381,7 @@ export default function HomePage() {
             transition={{ duration: 20, repeat: Infinity, ease: "linear" }}
             className="absolute top-0 left-1/2 w-px h-48 bg-gradient-to-b from-transparent via-slate-400/40 dark:via-slate-500/40 to-transparent -translate-x-1/2 will-change-transform transform-gpu"
           />
-          <div className="absolute bottom-[20%] -right-[10vw] w-[25vw] h-[40vh] bg-slate-300/40 dark:bg-slate-700/20 blur-[120px] rounded-full mix-blend-multiply dark:mix-blend-overlay will-change-transform transform-gpu" />
+          <div className="absolute bottom-[20%] -right-[10vw] w-[25vw] h-[40vh] bg-[radial-gradient(circle_at_center,rgba(203,213,225,0.05)_0%,rgba(51,65,85,0.03)_50%,transparent_70%)] rounded-full mix-blend-multiply dark:mix-blend-overlay will-change-transform transform-gpu" />
         </div>
 
 
