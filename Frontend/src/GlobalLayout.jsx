@@ -151,7 +151,7 @@ export default function GlobalLayout({ children }) {
           ]} />
         </Suspense>
       )}
-      {role !== 'admin' && <AIHeadhunter aboveTabs={signedIn} />}
+      {role !== 'admin' && <AIHeadhunter key={role} role={role} aboveTabs={signedIn} />}
     </div>
   );
 }

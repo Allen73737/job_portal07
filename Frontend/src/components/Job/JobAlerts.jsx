@@ -8,6 +8,7 @@ import { formatSalary } from '../../lib';
 const API = `${import.meta.env.VITE_API_URL}/api/alerts`;
 
 /** The signed-in person's alerts; empty for visitors. */
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAlerts() {
   const [alerts, setAlerts] = useState([]);
   useEffect(() => {

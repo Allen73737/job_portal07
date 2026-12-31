@@ -133,6 +133,7 @@ export function Empty({ title, children, action }) {
   );
 }
 
+/** Rows shaped like the list that is loading. */
 export function SkeletonRows({ rows = 4 }) {
   return (
     <div role="status" aria-label="Loading" className="divide-y divide-line">
@@ -197,7 +198,7 @@ export function Chat({ messages, busy, onSend, placeholder, empty, closed, maxLe
           </div>
         ))}
         {!messages.length && empty && <p className="py-10 text-center text-soft">{empty}</p>}
-        {busy && <p className="flex items-center gap-2 text-sm text-soft"><Spinner /> Writing a reply</p>}
+        {busy && messages.at(-1)?.role !== 'assistant' && <p className="flex items-center gap-2 text-sm text-soft"><Spinner /> Writing a reply</p>}
       </div>
       {closed ? <p className="border-t border-line p-4 text-center text-soft">{closed}</p> : <form onSubmit={submit} className="flex gap-2 border-t border-line p-3">
         <input className="input" value={input} onChange={(e) => setInput(e.target.value)} placeholder={placeholder} aria-label={placeholder} maxLength={maxLength} />
