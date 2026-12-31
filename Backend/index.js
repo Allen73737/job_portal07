@@ -20,7 +20,7 @@ const mongoSanitize = require('express-mongo-sanitize');
 const xss = require('xss-clean');
 const hpp = require('hpp');
 const bcrypt = require('bcryptjs');
-const { adminLogin, requireAdmin } = require('./middleware/adminAuth');
+const { adminLogin, createToken, readToken, requireRole } = require('./middleware/auth');
 
 const app = express();
 const server = http.createServer(app);
@@ -97,7 +97,7 @@ app.post('/api/seeker/register', upload.single('resume'), authLimiter, async (re
     });
 
     await newSeeker.save();
-    res.status(201).json({ message: "Registered successfully" });
+    res.status(201).json({ message: "Registered successfully", email: newSeeker.email, token: await createToken("seeker", newSeeker.email) });
   } catch (err) {
     res.status(500).json({ error: "Registration failed" });
   }
@@ -114,7 +114,7 @@ app.post('/api/seeker/login', authLimiter, async (req, res) => {
     if (!isMatch) {
       return res.status(401).json({ error: "Invalid credentials" });
     }
-    res.status(200).json({ message: "Login successful" });
+    res.status(200).json({ message: "Login successful", email: seeker.email, token: await createToken("seeker", seeker.email) });
   } catch (err) {
     res.status(500).json({ error: "Login failed" });
   }
@@ -238,6 +238,7 @@ app.post('/api/employer/register', authLimiter, async (req, res) => {
 
     res.status(201).json({
       message: "Registered successfully",
+      token: await createToken("employer", employer.email),
       employer: {
         id: employer._id,
         email: employer.email,
@@ -262,6 +263,7 @@ app.post('/api/employer/login', authLimiter, async (req, res) => {
     }
     res.status(200).json({
       message: "Login successful",
+      token: await createToken("employer", employer.email),
       employer: {
         id: employer._id,
         email: employer.email,
@@ -638,7 +640,7 @@ app.get('/api/interviews/job/:jobId', async (req, res) => {
 app.post('/api/admin/login', authLimiter, adminLogin);
 
 // Everything under /api/admin from here on needs a signed-in admin
-app.use('/api/admin', requireAdmin);
+app.use('/api/admin', requireRole('admin'));
 
 // ✅ Admin - Get all users
 app.get('/api/admin/users', async (req, res) => {
