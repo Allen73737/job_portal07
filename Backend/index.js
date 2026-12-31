@@ -1,4 +1,5 @@
 require("dotenv").config();
+require("./tracing"); // before the libraries it measures
 const express = require("express");
 const cors = require("cors");
 const multer = require("multer");
