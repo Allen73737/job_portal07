@@ -33,12 +33,12 @@ const io = new Server(server, {
   }
 });
 
-// Only signed-in job seekers connect, and each one hears about their own applications
+// Only signed-in people connect, and each one hears about their own activity
 io.use(async (socket, next) => {
   try {
     const user = await readToken(socket.handshake.auth?.token);
-    if (user?.role !== "seeker") return next(new Error("Sign-in required"));
-    socket.join(`seeker:${user.email}`);
+    if (!["seeker", "employer"].includes(user?.role)) return next(new Error("Sign-in required"));
+    socket.join(`${user.role}:${user.email}`);
     next();
   } catch (err) {
     next(err);
@@ -52,7 +52,21 @@ io.on("connection", (socket) => {
   });
 });
 
-const notifySeeker = (update) => io.to(`seeker:${update.email}`).emit('application-updated', update);
+const { notify, router: notificationRoutes } = require('./notifications')(io);
+
+const STATUS_NEWS = {
+  shortlisted: (job) => `You're on the shortlist for ${job.title} at ${job.company}`,
+  'interview scheduled': (job) => `Interview details for ${job.title} at ${job.company}`,
+  hired: (job) => `You got the job: ${job.title} at ${job.company}`,
+  rejected: (job) => `${job.company} didn't select you for ${job.title}`,
+};
+/** Refreshes the applicant's open pages and leaves a notification. */
+const notifySeeker = async (update) => {
+  io.to(`seeker:${update.email}`).emit('application-updated', update);
+  const news = STATUS_NEWS[update.status];
+  const job = news && await Job.findById(update.jobId).select('title company').lean().catch(() => null);
+  if (job) notify('seeker', update.email, news(job), '/ap');
+};
 
 // Employers can only manage jobs they posted themselves
 const ownsJob = (user, jobId) => Job.exists({ _id: String(jobId), postedBy: user.email });
@@ -102,6 +116,8 @@ app.use('/api/ai/chat', chatLimiter);
 const aiRoutes = require('./aiRoutes');
 // Visitors may use the assistant chat; every other AI tool needs an account
 app.use('/api/ai', (req, res, next) => (req.path === '/chat' ? next() : requireRole('seeker', 'employer', 'admin')(req, res, next)), aiRoutes);
+
+app.use('/api/notifications', notificationRoutes);
 
 /* --------------------------- SEEKER ROUTES --------------------------- */
 app.post('/api/seeker/register', upload.single('resume'), authLimiter, async (req, res) => {
@@ -380,12 +396,15 @@ app.post("/api/apply", requireRole('seeker'), async (req, res) => {
   if (!jobId) return res.status(400).json({ error: "Missing jobId" });
 
   try {
-    if (!(await Job.exists({ _id: String(jobId) }))) return res.status(404).json({ error: "Job not found" });
+    const job = await Job.findById(String(jobId));
+    if (!job) return res.status(404).json({ error: "Job not found" });
     const exists = await AppliedJob.findOne({ jobId, userEmail });
     if (exists) return res.status(409).json({ message: "Already applied" });
 
     const newApp = await AppliedJob.create({ jobId, userEmail, status: "applied" });
     res.status(201).json({ message: "Application successful", newApp });
+    const seeker = await Seeker.findOne({ email: userEmail }).select("name").lean();
+    notify("employer", job.postedBy, `${seeker?.name || userEmail} applied for ${job.title}`, `/applicant/${job._id}`);
   } catch (err) {
     res.status(500).json({ error: "Apply failed" });
   }
@@ -438,6 +457,7 @@ app.get("/api/applied-jobs", requireRole('seeker'), async (req, res) => {
 app.put("/api/applicant/status", requireRole('employer'), async (req, res) => {
   const { jobId, email, status } = req.body;
   if (!jobId || !email || !status) return res.status(400).json({ error: "Missing jobId, email, or status" });
+  if (!["applied", ...Object.keys(STATUS_NEWS)].includes(status)) return res.status(400).json({ error: "Unknown status" });
 
   try {
     if (!(await ownsJob(req.user, jobId))) return res.status(403).json(NOT_YOURS);
