@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { FiArrowRight, FiCheck, FiMapPin, FiPlus, FiSearch } from 'react-icons/fi';
@@ -36,18 +36,9 @@ const POPULAR = [
   ['Remote', 'location=Remote'],
 ];
 
-/** Places with the most openings, counted from the live list. */
-function Places({ jobs }) {
-  const places = useMemo(() => {
-    const counts = new Map();
-    (jobs || []).forEach(({ location }) => {
-      const name = String(location || 'Remote').split(',')[0].trim();
-      const key = name.toLowerCase();
-      counts.set(key, { name: counts.get(key)?.name || name, count: (counts.get(key)?.count || 0) + 1 });
-    });
-    return [...counts.values()].sort((a, b) => b.count - a.count).slice(0, 6);
-  }, [jobs]);
-  if (!places.length) return null;
+/** Places with the most openings. */
+function Places({ places }) {
+  if (!places?.length) return null;
   return (
     <section className="mx-auto max-w-6xl px-4 pt-24 sm:px-6 lg:pt-36">
       <h2 data-reveal="words" className="text-5xl font-bold tracking-[-0.02em] sm:text-7xl"><Words>Where do you want to work?</Words></h2>
@@ -101,12 +92,12 @@ const QUESTIONS = [
 ];
 
 export default function LandingPage() {
-  const [jobs, setJobs] = useState(null);
+  const [summary, setSummary] = useState(null); // { total, latest, places }
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    axios.get(`${import.meta.env.VITE_API_URL}/api/jobs`)
-      .then((res) => setJobs(Array.isArray(res.data) ? res.data : []))
+    axios.get(`${import.meta.env.VITE_API_URL}/api/jobs/summary`)
+      .then((res) => setSummary(res.data))
       .catch(() => setFailed(true));
   }, []);
 
@@ -129,11 +120,11 @@ export default function LandingPage() {
       </section>
 
       <div className="bg-[linear-gradient(#16181a_50%,transparent_50%)]">
-        <div className="mx-auto max-w-6xl px-4 pt-8 sm:px-6"><JobBoard jobs={jobs} failed={failed} /></div>
+        <div className="mx-auto max-w-6xl px-4 pt-8 sm:px-6"><JobBoard jobs={summary?.latest} total={summary?.total} failed={failed} /></div>
       </div>
 
       <StatusStory />
-      <Places jobs={jobs} />
+      <Places places={summary?.places} />
       <Toolbox />
       <AskAssistant />
 
@@ -153,6 +144,8 @@ export default function LandingPage() {
           <div data-reveal="wipe" className="overflow-hidden rounded-xl">
             <img
               src="https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&q=70&w=1000"
+              srcSet={[480, 800, 1200].map((w) => `https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&q=70&w=${w} ${w}w`).join(', ')}
+              sizes="(min-width: 1024px) 34rem, 92vw"
               alt="A team working together around a shared table"
               width="1000" height="1100" loading="lazy" decoding="async"
               className="drift aspect-[4/3] w-full object-cover lg:aspect-[10/11]"

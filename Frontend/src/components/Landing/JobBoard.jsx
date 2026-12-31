@@ -31,11 +31,11 @@ function Flap({ text, size, className = '', delay = 0 }) {
 }
 
 /** Live openings as a departures board. Turns to the next set every few seconds unless someone is using it. */
-export default function JobBoard({ jobs, failed }) {
+export default function JobBoard({ jobs, total, failed }) {
   const [started, setStarted] = useState(false);
   const [page, setPage] = useState(0);
   const boardRef = useRef(null);
-  const latest = [...(jobs || [])].sort((a, b) => new Date(b.postedAt || 0) - new Date(a.postedAt || 0)).slice(0, ROWS * 4);
+  const latest = jobs || [];
   const pages = Math.ceil(latest.length / ROWS);
 
   useEffect(() => { introDone.then(() => setStarted(true)); }, []);
@@ -60,7 +60,7 @@ export default function JobBoard({ jobs, failed }) {
     <div ref={boardRef} className="overflow-hidden rounded-xl bg-[#101213] p-3 text-[#f3f1ea] shadow-[0_28px_60px_-24px_rgb(0_0_0/0.6)] [--cell:clamp(0.6rem,calc((100vw-6.5rem)/20),1.15rem)] sm:p-5 lg:[--cell:clamp(0.85rem,1.17vw,1.05rem)]">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-1 pb-3">
         <h2 className="text-2xl text-[#ffc21a]">Now hiring</h2>
-        <Link to="/all-jobs" className="py-1 font-semibold underline decoration-[#ffc21a] decoration-2 underline-offset-4">{latest.length ? `See all ${jobs.length} openings` : 'Search jobs'}</Link>
+        <Link to="/all-jobs" className="py-1 font-semibold underline decoration-[#ffc21a] decoration-2 underline-offset-4">{latest.length ? `See all ${total} openings` : 'Search jobs'}</Link>
       </div>
       <ul className="space-y-1.5" aria-label="Latest openings">
         {Array.from({ length: ROWS }, (_, i) => {
