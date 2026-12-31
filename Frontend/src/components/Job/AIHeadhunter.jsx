@@ -38,7 +38,7 @@ export default function AIHeadhunter({ aboveTabs }) {
   });
 
   return (
-    <div className={`site-chat fixed right-4 z-40 md:bottom-6 md:right-6 ${aboveTabs ? 'bottom-[calc(5rem+env(safe-area-inset-bottom))]' : 'bottom-4'}`}>
+    <div className={`site-chat fixed right-4 z-40 md:right-6 lg:bottom-6 ${aboveTabs ? 'bottom-[calc(5rem+env(safe-area-inset-bottom))]' : 'bottom-4'}`}>
       {isOpen && (
         <section
           aria-label="Career assistant"

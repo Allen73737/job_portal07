@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
-import { useParams } from 'react-router-dom';
-import { FiDownload, FiFileText, FiLinkedin, FiMaximize2, FiMinimize2, FiSearch } from 'react-icons/fi';
+import { Link, useParams } from 'react-router-dom';
+import { FiDownload, FiFileText, FiLinkedin, FiMail, FiMaximize2, FiMinimize2, FiSearch } from 'react-icons/fi';
 import ResumeModal from '../Job/ResumeModal';
 import { Confirm, Empty, ErrorNote, Field, Modal, PageHeader, Score, SkeletonRows, Spinner, StatusTag, Working } from '../ui';
 import { formatDate } from '../../lib';
@@ -284,6 +284,7 @@ export default function ApplicantListPage() {
                       </p>
                     )}
                     <div className="mt-4 flex flex-wrap gap-2">
+                      <Link to={`/employer/messages?job=${jobId}&with=${encodeURIComponent(app.email)}`} className="btn btn-quiet"><FiMail aria-hidden="true" /> Message</Link>
                       {app.resume?.data && <button onClick={() => setResume(app.resume)} className="btn btn-quiet"><FiFileText aria-hidden="true" /> Resume</button>}
                       <button onClick={ask('summary')} className="btn btn-quiet">Summary</button>
                       <button onClick={ask('score')} className="btn btn-quiet">Match score</button>

@@ -6,7 +6,7 @@ const ROLES = {
   employer: { user: 'employer', token: 'employerToken' },
   admin: { user: 'adminToken', token: 'adminToken' },
 };
-const SEEKER_PATHS = ['job', 'ap', 'resume-studio', 'profile', 'editprofile'];
+const SEEKER_PATHS = ['messages', 'job', 'ap', 'resume-studio', 'profile', 'editprofile'];
 const EMPLOYER_PATHS = ['d', 'job-post', 'applicant', 'employer'];
 
 // Accounts signed in before sessions existed have no token and must sign in once more.
@@ -35,7 +35,7 @@ export function endSession(role) {
   localStorage.removeItem(ROLES[role].token);
 }
 
-export const seekerToken = () => localStorage.getItem(ROLES.seeker.token);
+export const tokenFor = (role) => localStorage.getItem(ROLES[role].token);
 
 axios.interceptors.request.use((config) => {
   const role = currentRole(window.location.pathname);

@@ -22,6 +22,7 @@ const ApplicantListPage = lazy(() => import('./components/Employer/Applicantlist
 const AdminDashboard = lazy(() => import('./components/Admin/AdminDashboard'));
 const AllJobs = lazy(() => import('./components/Job/AllJobs'));
 const AIResumeStudio = lazy(() => import('./components/Resume/AIResumeStudio'));
+const Messages = lazy(() => import('./components/Messages'));
 const EmployerStatsPage = lazy(() => import('./components/Employer/EmployerStatsPage'));
 
 const guard = (role, page) => <ProtectedRoute role={role}>{page}</ProtectedRoute>;
@@ -70,6 +71,8 @@ function App() {
             <Route path="/editprofile" element={guard('seeker', <EditProfile />)} />
             <Route path="/ap" element={guard('seeker', <AppliedJobs />)} />
             <Route path="/resume-studio" element={guard('seeker', <AIResumeStudio />)} />
+            <Route path="/messages" element={guard('seeker', <Messages role="seeker" />)} />
+            <Route path="/employer/messages" element={guard('employer', <Messages role="employer" />)} />
             <Route path="/e" element={<Employerlogin />} />
             <Route path="/d" element={guard('employer', <EmployerDashboard />)} />
             <Route path="/employer/stats/:type" element={guard('employer', <EmployerStatsPage />)} />

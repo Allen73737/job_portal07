@@ -1,9 +1,11 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { FiBookmark, FiBriefcase, FiCalendar, FiFileText, FiGrid, FiLogOut, FiMoon, FiPlusCircle, FiSearch, FiSend, FiSun, FiUser, FiUsers } from 'react-icons/fi';
+import { FiBookmark, FiBriefcase, FiCalendar, FiFileText, FiGrid, FiLogOut, FiMail, FiMoon, FiPlusCircle, FiSearch, FiSend, FiSun, FiUser, FiUsers } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import AIHeadhunter from './components/Job/AIHeadhunter';
 import { useScrollReveal } from './motion';
+import Notifications, { Badge } from './components/Notifications';
+import { useLiveEvent, useLiveSession } from './live';
 import { currentRole, endSession } from './session';
 
 const QuickSearch = lazy(() => import('./components/QuickSearch'));
@@ -38,6 +40,11 @@ export default function GlobalLayout({ children }) {
   const role = currentRole(pathname);
   const items = NAV[role];
   const signedIn = role === 'seeker' || role === 'employer';
+
+  const news = useLiveSession(role);
+  const inbox = role === 'employer' ? '/employer/messages' : '/messages';
+  useLiveEvent('notification', (item) => toast(item.text));
+  useLiveEvent('message', (m) => { if (m.from !== role && pathname !== inbox) toast('You have a new message.', { id: 'new-message' }); });
 
   const mainRef = useRef(null);
   useScrollReveal(mainRef);
@@ -84,10 +91,10 @@ export default function GlobalLayout({ children }) {
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:px-6">
           <Link to="/" className="mr-auto flex items-center gap-2.5 font-display text-xl font-bold" aria-label="JobPortal home">
             <span className="grid size-9 place-items-center rounded-lg bg-mark text-on-mark"><FiBriefcase aria-hidden="true" /></span>
-            <span className={role === 'visitor' ? 'max-[419px]:hidden' : ''}>JobPortal</span>
+            <span className={role === 'visitor' ? 'max-[419px]:hidden' : 'max-sm:hidden'}>JobPortal</span>
           </Link>
 
-          <nav aria-label="Main" className={`h-full items-center gap-1 ${signedIn ? 'hidden md:flex' : 'flex'}`}>
+          <nav aria-label="Main" className={`h-full items-center gap-1 ${signedIn ? 'hidden lg:flex' : 'flex'}`}>
             {items.map(({ to, label }) => (
               <NavLink key={to} to={to} className={({ isActive }) => `flex h-full items-center border-y-3 border-t-transparent px-2 text-[0.95rem] font-medium transition-colors sm:px-3 ${isActive ? 'border-b-mark text-ink' : 'border-b-transparent text-soft hover:text-ink'}`}>
                 {label}
@@ -96,6 +103,10 @@ export default function GlobalLayout({ children }) {
           </nav>
 
           <button onClick={() => setSearching(true)} className={`btn-icon ${signedIn ? '' : 'max-[419px]:hidden'}`} aria-label="Quick search" title={`Quick search (${isMac ? '⌘' : 'Ctrl+'}K)`}><FiSearch size={19} /></button>
+          {signedIn && <>
+            <Link to={inbox} className="btn-icon relative" aria-label={news.messages ? `Messages, ${news.messages} unread` : 'Messages'} title="Messages"><FiMail size={19} /><Badge count={news.messages} /></Link>
+            <Notifications items={news.items} unread={news.notifications} onRead={news.markRead} />
+          </>}
           <button onClick={toggleTheme} className="btn-icon" aria-label={dark ? 'Use light theme' : 'Use dark theme'}>
             {dark ? <FiSun size={19} /> : <FiMoon size={19} />}
           </button>
@@ -107,7 +118,7 @@ export default function GlobalLayout({ children }) {
         {children}
       </main>
 
-      <footer className={`border-t border-line text-sm text-soft ${signedIn ? 'max-md:pb-20' : ''}`}>
+      <footer className={`border-t border-line text-sm text-soft ${signedIn ? 'max-lg:pb-20' : ''}`}>
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-3 px-4 py-6 sm:px-6">
           <p>&copy; {new Date().getFullYear()} JobPortal</p>
           <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2">
@@ -119,7 +130,7 @@ export default function GlobalLayout({ children }) {
       </footer>
 
       {signedIn && (
-        <nav aria-label="Quick navigation" className="site-tabs fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] md:hidden">
+        <nav aria-label="Quick navigation" className="site-tabs fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] lg:hidden">
           {items.map(({ to, short, icon: Icon }) => (
             <NavLink key={to} to={to} className={({ isActive }) => `flex min-h-16 flex-1 flex-col items-center justify-center gap-1 border-t-3 text-xs font-medium ${isActive ? 'border-mark text-ink' : 'border-transparent text-soft'}`}>
               <Icon size={20} aria-hidden="true" /> {short}
@@ -132,6 +143,7 @@ export default function GlobalLayout({ children }) {
         <Suspense fallback={null}>
           <QuickSearch onClose={() => setSearching(false)} actions={[
             ...items,
+            ...(signedIn ? [{ to: inbox, label: 'Messages', icon: FiMail }] : []),
             ...(role === 'seeker' ? [{ to: '/all-jobs?saved=1', label: 'Saved jobs', icon: FiBookmark }, { to: '/editprofile', label: 'Edit profile', icon: FiUser }] : []),
             { label: dark ? 'Use light theme' : 'Use dark theme', icon: dark ? FiSun : FiMoon, run: toggleTheme },
             ...(signedIn ? [{ label: 'Sign out', icon: FiLogOut, run: signOut }] : []),

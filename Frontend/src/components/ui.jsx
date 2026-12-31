@@ -171,7 +171,7 @@ export function StatusTag({ status }) {
 }
 
 /** Message list and composer shared by the assistant and the negotiation practice. */
-export function Chat({ messages, busy, onSend, placeholder }) {
+export function Chat({ messages, busy, onSend, placeholder, empty, closed, maxLength }) {
   const [input, setInput] = useState('');
   const listRef = useRef(null);
   useEffect(() => {
@@ -181,22 +181,28 @@ export function Chat({ messages, busy, onSend, placeholder }) {
   const submit = (e) => {
     e.preventDefault();
     if (!input.trim() || busy) return;
-    onSend(input.trim());
+    const text = input.trim();
     setInput('');
+    // A sender that reports failure gets its text back
+    Promise.resolve(onSend(text)).then((sent) => { if (sent === false) setInput((now) => now || text); });
   };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div ref={listRef} aria-live="polite" className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
         {messages.map((m, i) => (
-          <p key={i} className={`w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-xl px-3.5 py-2.5 ${m.role === 'user' ? 'ml-auto bg-mark text-on-mark' : 'bg-sunken'}`}>{m.content}</p>
+          <div key={i} className={`flex max-w-[85%] flex-col ${m.role === 'user' ? 'ml-auto items-end' : 'items-start'}`}>
+            <p className={`max-w-full whitespace-pre-wrap break-words rounded-xl px-3.5 py-2.5 ${m.role === 'user' ? 'bg-mark text-on-mark' : 'bg-sunken'}`}>{m.content}</p>
+            {m.at && <time className="mt-1 text-xs text-soft">{m.at}</time>}
+          </div>
         ))}
+        {!messages.length && empty && <p className="py-10 text-center text-soft">{empty}</p>}
         {busy && <p className="flex items-center gap-2 text-sm text-soft"><Spinner /> Writing a reply</p>}
       </div>
-      <form onSubmit={submit} className="flex gap-2 border-t border-line p-3">
-        <input className="input" value={input} onChange={(e) => setInput(e.target.value)} placeholder={placeholder} aria-label={placeholder} />
+      {closed ? <p className="border-t border-line p-4 text-center text-soft">{closed}</p> : <form onSubmit={submit} className="flex gap-2 border-t border-line p-3">
+        <input className="input" value={input} onChange={(e) => setInput(e.target.value)} placeholder={placeholder} aria-label={placeholder} maxLength={maxLength} />
         <button className="btn btn-primary" disabled={busy || !input.trim()} aria-label="Send"><FiSend /></button>
-      </form>
+      </form>}
     </div>
   );
 }

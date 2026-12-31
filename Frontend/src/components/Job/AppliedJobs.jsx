@@ -2,12 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { Link, useSearchParams } from 'react-router-dom';
-import io from 'socket.io-client';
-import { FiCalendar, FiExternalLink, FiFileText } from 'react-icons/fi';
+import { FiCalendar, FiExternalLink, FiFileText, FiMail } from 'react-icons/fi';
 import ResumeModal from './ResumeModal';
 import { CompanyMark, Confirm, Empty, Modal, PageHeader, SkeletonRows, StatusTag } from '../ui';
 import { formatDate, formatSalary } from '../../lib';
-import { seekerToken } from '../../session';
+import { useLiveEvent } from '../../live';
 
 const hasInterview = (job) => job.status === 'interview scheduled';
 
@@ -91,12 +90,8 @@ export default function AppliedJobs() {
     }
   }, [email]);
 
-  useEffect(() => {
-    fetchApplications();
-    const socket = io(import.meta.env.VITE_API_URL, { auth: { token: seekerToken() } });
-    socket.on('application-updated', (data) => { if (data.email === email) fetchApplications(); });
-    return () => socket.disconnect();
-  }, [fetchApplications, email]);
+  useEffect(() => { fetchApplications(); }, [fetchApplications]);
+  useLiveEvent('application-updated', fetchApplications);
 
   const confirmWithdraw = async () => {
     await axios.delete(`${import.meta.env.VITE_API_URL}/api/withdraw-application`, { data: { jobId: withdrawing._id, email } });
@@ -155,6 +150,7 @@ export default function AppliedJobs() {
               <div className="flex flex-wrap items-center gap-2">
                 <StatusTag status={job.status} />
                 {job.interviewDetails && job.status === 'interview scheduled' && <button onClick={() => setInterview(job.interviewDetails)} className="btn btn-primary"><FiCalendar /> View interview</button>}
+                <Link to={`/messages?job=${job._id}`} className="btn btn-quiet"><FiMail aria-hidden="true" /> Message</Link>
                 {job.resume?.data && <button onClick={() => setResume(job.resume)} className="btn btn-quiet"><FiFileText /> Resume</button>}
                 {job.companyWebsite && <a href={job.companyWebsite} target="_blank" rel="noopener noreferrer" className="btn btn-quiet"><FiExternalLink /> Website</a>}
                 <button onClick={() => setWithdrawing(job)} className="btn btn-danger">Withdraw</button>
