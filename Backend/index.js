@@ -119,6 +119,8 @@ app.use('/api/ai', (req, res, next) => (req.path === '/chat' ? next() : requireR
 
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/messages', require('./messages')(io));
+const jobAlerts = require('./alerts')(notify);
+app.use('/api/alerts', jobAlerts.router);
 
 /* --------------------------- SEEKER ROUTES --------------------------- */
 app.post('/api/seeker/register', upload.single('resume'), authLimiter, async (req, res) => {
@@ -344,6 +346,7 @@ app.post('/api/jobs', requireRole('employer'), async (req, res) => {
   try {
     const newJob = await Job.create({ title, company, location, type, salary, description, postedBy: req.user.email });
     res.status(201).json(newJob);
+    jobAlerts.announce(newJob);
   } catch (error) {
     res.status(500).send(error.message);
   }
