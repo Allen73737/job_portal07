@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { Link, useParams } from 'react-router-dom';
-import { FiDownload, FiFileText, FiLinkedin, FiMail, FiMaximize2, FiMinimize2, FiSearch } from 'react-icons/fi';
+import { FiDownload, FiFileText, FiLinkedin, FiMail, FiMaximize2, FiMinimize2, FiSearch, FiStar } from 'react-icons/fi';
 import ResumeModal from '../Job/ResumeModal';
 import { Confirm, Empty, ErrorNote, Field, Modal, PageHeader, Score, SkeletonRows, Spinner, StatusTag, Working } from '../ui';
+import HiringBoard from './HiringBoard';
+import { STATUS_NAMES, statusOf } from './statuses';
 import { formatDate } from '../../lib';
 
 const API = import.meta.env.VITE_API_URL;
@@ -97,8 +99,40 @@ function ReportModal({ kind, applicant, job, onClose }) {
   );
 }
 
-const STATUS_NAMES = { applied: 'New', shortlisted: 'Shortlisted', 'interview scheduled': 'Interview', hired: 'Hired', rejected: 'Rejected' };
-const statusOf = (a) => (STATUS_NAMES[a.status] ? a.status : 'applied');
+
+/** Rating and notes only the employer sees. */
+function Review({ applicant, jobId, onSaved }) {
+  const [notes, setNotes] = useState(applicant.notes || '');
+  const [busy, setBusy] = useState(false);
+  const save = async (change) => {
+    setBusy(true);
+    onSaved({ ...change }); // show it at once
+    try {
+      await axios.put(`${API}/api/applicant/review`, { jobId, email: applicant.email, rating: applicant.rating, notes: applicant.notes, ...change });
+      if ('notes' in change) toast.success('Notes saved');
+    } catch (err) {
+      console.error(err);
+      onSaved({ rating: applicant.rating, notes: applicant.notes });
+      toast.error("That wasn't saved. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-4 flex flex-wrap items-start gap-x-4 gap-y-1">
+      <div role="group" aria-label={`Your rating for ${applicant.name}`} className="-ml-2 flex">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} onClick={() => save({ rating: n === applicant.rating ? 0 : n })} disabled={busy} aria-pressed={n === applicant.rating} aria-label={`${n} of 5`} className="grid size-9 place-items-center"><FiStar size={20} className={`transition-colors ${n <= applicant.rating ? 'fill-mark' : 'text-soft'}`} /></button>
+        ))}
+      </div>
+      <details className="min-w-0 flex-1 basis-60">
+        <summary className="link w-fit py-1.5">{applicant.notes ? 'Private notes' : 'Add private notes'}</summary>
+        <Field label={`Notes about ${applicant.name}`} as="textarea" rows={3} maxLength={4000} hint="Only you can see these." className="mt-2" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <button onClick={() => save({ notes })} disabled={busy || notes === (applicant.notes || '')} className="btn btn-quiet mt-2">Save notes</button>
+      </details>
+    </div>
+  );
+}
 
 function downloadCsv(applicants, job) {
   const cell = (value) => {
@@ -106,8 +140,8 @@ function downloadCsv(applicants, job) {
     // A leading = + - or @ would run as a formula when the file is opened in a spreadsheet.
     return `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
   };
-  const rows = applicants.map((a) => [a.name, a.email, a.location, STATUS_NAMES[statusOf(a)], formatDate(a.appliedAt), a.interviewDetails ? `${formatDate(a.interviewDetails.interviewDate)} ${a.interviewDetails.interviewTime}` : '', a.linkedin, a.bio]);
-  const csv = [['Name', 'Email', 'Location', 'Status', 'Applied', 'Interview', 'LinkedIn', 'Bio'], ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
+  const rows = applicants.map((a) => [a.name, a.email, a.location, STATUS_NAMES[statusOf(a)], formatDate(a.appliedAt), a.interviewDetails ? `${formatDate(a.interviewDetails.interviewDate)} ${a.interviewDetails.interviewTime}` : '', a.linkedin, a.bio, a.rating || '', a.notes]);
+  const csv = [['Name', 'Email', 'Location', 'Status', 'Applied', 'Interview', 'LinkedIn', 'Bio', 'Rating', 'Notes'], ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: `applicants-${(job?.title || 'job').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv` });
   a.click();
@@ -169,6 +203,7 @@ export default function ApplicantListPage() {
   const [matches, setMatches] = useState(null); // { [email]: reason }
   const [isSearching, setIsSearching] = useState(false);
   const [only, setOnly] = useState('');
+  const [board, setBoard] = useState(false);
   const close = () => setDialog(null);
 
   const load = useCallback(async () => {
@@ -189,7 +224,8 @@ export default function ApplicantListPage() {
   }, [jobId]);
   useEffect(() => { if (jobId) load(); }, [jobId, load]);
 
-  const setStatus = (applicant, status) => setApplicants((prev) => prev.map((a) => (a.email === applicant.email ? { ...a, status } : a)));
+  const patch = (applicant, change) => setApplicants((prev) => prev.map((a) => (a.email === applicant.email ? { ...a, ...change } : a)));
+  const setStatus = (applicant, status) => patch(applicant, { status });
 
   const reject = async () => {
     // This endpoint marks the application rejected and notifies the applicant.
@@ -204,15 +240,22 @@ export default function ApplicantListPage() {
     toast.success(`${dialog.applicant.name} is hired`);
   };
 
-  const shortlist = async (applicant) => {
+  const shortlist = async (applicant, status = 'shortlisted') => {
+    setStatus(applicant, status); // move the card at once, and back if the server refuses
     try {
-      await axios.put(`${API}/api/applicant/status`, { jobId, email: applicant.email, status: 'shortlisted' });
-      setStatus(applicant, 'shortlisted');
-      toast.success(`${applicant.name} is on the shortlist`);
+      await axios.put(`${API}/api/applicant/status`, { jobId, email: applicant.email, status });
+      toast.success(status === 'shortlisted' ? `${applicant.name} is on the shortlist` : `${applicant.name} is off the shortlist`);
     } catch (err) {
       console.error(err);
+      setStatus(applicant, applicant.status);
       toast.error("The shortlist wasn't updated. Please try again.");
     }
+  };
+
+  // Steps the applicant hears about ask for details or a confirmation first
+  const move = (applicant, status) => {
+    const kind = { 'interview scheduled': 'interview', hired: 'hire', rejected: 'reject' }[status];
+    if (kind) setDialog({ kind, applicant }); else shortlist(applicant, status);
   };
 
   const search = async (e) => {
@@ -246,13 +289,16 @@ export default function ApplicantListPage() {
 
       {!!applicants?.length && (
         <div className="mb-5 flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="Filter by status" className="mr-auto flex flex-wrap gap-2">
+          <div role="group" aria-label="View" className="flex rounded-lg border border-line p-0.5">
+            {[['List', false], ['Board', true]].map(([label, value]) => <button key={label} aria-pressed={board === value} onClick={() => { setBoard(value); setOnly(''); }} className={`min-h-10 rounded-md px-3 font-semibold ${board === value ? 'bg-sunken' : 'text-soft hover:text-ink'}`}>{label}</button>)}
+          </div>
+          <div role="group" aria-label="Filter by status" hidden={board} className="mr-auto flex flex-wrap gap-2">
             {['', ...Object.keys(STATUS_NAMES)].map((key) => {
               const count = key ? applicants.filter((a) => statusOf(a) === key).length : applicants.length;
               return (!key || count > 0 || only === key) && <button key={key} aria-pressed={only === key} onClick={() => setOnly(key)} className={`btn ${only === key ? 'btn-mark' : 'btn-quiet'}`}>{STATUS_NAMES[key] || 'All'} <span className="tabular-nums">{count}</span></button>;
             })}
           </div>
-          <button onClick={() => downloadCsv(shown, job)} disabled={!shown.length} className="btn btn-quiet"><FiDownload aria-hidden="true" /> Download list</button>
+          <button onClick={() => downloadCsv(shown, job)} disabled={!shown.length} className="btn btn-quiet ml-auto"><FiDownload aria-hidden="true" /> Download list</button>
         </div>
       )}
 
@@ -260,6 +306,7 @@ export default function ApplicantListPage() {
         : failed && !applicants ? <Empty title="Applicants didn't load" action={<button onClick={load} className="btn btn-primary">Try again</button>}>We couldn&apos;t reach the server.</Empty>
         : !applicants ? <div className="card"><SkeletonRows /></div>
         : shown.length === 0 ? <Empty title={applicants.length ? 'No one matches' : 'No applicants yet'}>{applicants.length ? 'Try another status, or describe the person in fewer words.' : 'People who apply for this job appear here.'}</Empty>
+        : board ? <HiringBoard applicants={shown} onMove={move} />
         : (
           <ul className="card divide-y divide-line">
             {shown.map((app) => {
@@ -283,6 +330,8 @@ export default function ApplicantListPage() {
                         {interview.link && <> <a href={interview.link} target="_blank" rel="noopener noreferrer" className="ml-1 underline underline-offset-4">Meeting link</a></>}
                       </p>
                     )}
+                    {app.coverNote && <details className="mt-3"><summary className="link w-fit py-1">Read their cover letter</summary><p className="mt-2 max-w-[70ch] whitespace-pre-wrap rounded-xl bg-sunken p-4">{app.coverNote}</p></details>}
+                    <Review applicant={app} jobId={jobId} onSaved={(change) => patch(app, change)} />
                     <div className="mt-4 flex flex-wrap gap-2">
                       <Link to={`/employer/messages?job=${jobId}&with=${encodeURIComponent(app.email)}`} className="btn btn-quiet"><FiMail aria-hidden="true" /> Message</Link>
                       {app.resume?.data && <button onClick={() => setResume(app.resume)} className="btn btn-quiet"><FiFileText aria-hidden="true" /> Resume</button>}
