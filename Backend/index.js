@@ -134,7 +134,7 @@ app.use('/api/ai/chat', chatLimiter);
 // Mount AI Routes
 const aiRoutes = require('./aiRoutes');
 // Visitors may use the assistant chat; every other AI tool needs an account
-app.use('/api/ai', (req, res, next) => (req.path === '/chat' ? next() : requireRole('seeker', 'employer', 'admin')(req, res, next)), aiRoutes);
+app.use('/api/ai', (req, res, next) => (['/chat', '/chat/stream'].includes(req.path) ? next() : requireRole('seeker', 'employer', 'admin')(req, res, next)), aiRoutes);
 
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/messages', require('./messages')(io));

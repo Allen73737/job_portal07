@@ -62,6 +62,34 @@ router.post('/chat', async (req, res) => {
     }
 });
 
+// The same chat, sent word by word as it is written
+router.post('/chat/stream', async (req, res) => {
+    const { messages, systemPrompt } = req.body;
+    const valid = Array.isArray(messages) && messages.length > 0 && messages.length <= 60 && messages.every((m) => ['user', 'assistant'].includes(m?.role) && typeof m.content === 'string');
+    if (!valid || JSON.stringify(req.body).length > 60000) return res.status(400).json({ error: "That conversation can't be sent" });
+
+    const controller = new AbortController();
+    res.on('close', () => controller.abort()); // stop paying for words nobody will read
+    try {
+        const stream = await groq.chat.completions.create({
+            messages: [{ role: "system", content: String(systemPrompt || '') }, ...messages.map(({ role, content }) => ({ role, content }))],
+            model: "llama-3.1-8b-instant",
+            temperature: 0.7,
+            max_tokens: 1024,
+            stream: true,
+        }, { signal: controller.signal });
+        // no-transform keeps compression and proxies from holding words back
+        res.set({ 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
+        for await (const chunk of stream) res.write(chunk.choices[0]?.delta?.content || '');
+        res.end();
+    } catch (error) {
+        if (controller.signal.aborted) return;
+        console.error("Groq stream error:", error.message);
+        if (res.headersSent) res.destroy(); // the reader sees a broken reply, not a finished one
+        else res.status(502).json({ error: "Failed to generate AI response" });
+    }
+});
+
 // 2. Instant AI Pitch Generator
 router.post('/pitch', async (req, res) => {
     try {
