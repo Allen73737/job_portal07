@@ -18,6 +18,9 @@ export const introDone = new Promise((resolve) => {
   }, Math.max(0, INTRO_MS - performance.now()));
 });
 
+// Text the server already painted stays put on a visit without the intro, rather than vanishing to animate in
+let keepPainted = !!document.getElementById('root')?.hasAttribute('data-prerendered') && document.documentElement.classList.contains('no-intro');
+
 const TARGETS = '[data-reveal], .page > header, .page ul.card > li, .page aside > *';
 
 /** Watches every reveal target inside the page, including ones that load later. */
@@ -37,10 +40,11 @@ export function useScrollReveal(ref) {
     const scan = () => ref.current?.querySelectorAll(TARGETS).forEach((el) => {
       if (watched.has(el)) return;
       watched.add(el);
-      el.dataset.seen = 'below';
+      el.dataset.seen = keepPainted && el.getBoundingClientRect().top < innerHeight ? 'in' : 'below';
       introDone.then(() => viewport.observe(el));
     });
     scan();
+    keepPainted = false;
     const added = new MutationObserver(scan);
     added.observe(ref.current, { childList: true, subtree: true });
     return () => { added.disconnect(); viewport.disconnect(); };
