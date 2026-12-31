@@ -1,20 +1,24 @@
-import React, { useState, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  FaFilePdf, FaMagic, FaChartLine, FaEnvelopeOpenText, 
-  FaUpload, FaCheckCircle, FaRobot, FaPenFancy, FaArrowRight, FaSpinner,
-  FaDownload, FaFileAlt, FaCopy, FaArrowLeft
-} from 'react-icons/fa';
+import { useRef, useState } from 'react';
 import axios from 'axios';
-import { toast, ToastContainer } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
+import toast from 'react-hot-toast';
 import ReactMarkdown from 'react-markdown';
-import { useNavigate } from 'react-router-dom';
+import { FiCopy, FiPrinter, FiUpload } from 'react-icons/fi';
+import { Field, PageHeader, Score, Spinner } from '../ui';
 
-const AIResumeStudio = () => {
-  const navigate = useNavigate();
+const TABS = [['builder', 'Build a resume'], ['ats', 'Check against a job'], ['coverletter', 'Cover letter']];
+
+const UploadButton = ({ busy, onChange }) => (
+  <label className={`btn btn-quiet cursor-pointer focus-within:outline-2 focus-within:outline-ink ${busy ? 'pointer-events-none opacity-55' : ''}`}>
+    {busy ? <Spinner /> : <FiUpload aria-hidden="true" />} {busy ? 'Reading file' : 'Upload PDF or DOCX'}
+    <input type="file" accept=".pdf,.docx" onChange={onChange} disabled={busy} className="sr-only" />
+  </label>
+);
+
+const Placeholder = ({ children }) => <p className="grid min-h-60 place-items-center rounded-xl border border-dashed border-line p-8 text-center text-soft">{children}</p>;
+
+export default function AIResumeStudio() {
   const [activeTab, setActiveTab] = useState('builder');
-  
+
   // --- Builder State ---
   const [isParsing, setIsParsing] = useState(false);
   const [isBuilding, setIsBuilding] = useState(false);
@@ -28,7 +32,7 @@ const AIResumeStudio = () => {
 
   // Generated Resume
   const [generatedMarkdown, setGeneratedMarkdown] = useState('');
-  const printRef = useRef();
+  const printRef = useRef(null);
 
   // --- ATS State ---
   const [atsResumeText, setAtsResumeText] = useState('');
@@ -64,11 +68,11 @@ const AIResumeStudio = () => {
       });
       
       const { parsed, rawText } = res.data;
-      toast.success("Resume parsed successfully!");
+      toast.success('Resume read');
 
       if (target === 'builder') {
         // Auto-fill form
-        if (parsed.personal) setPersonal(parsed.personal);
+        if (parsed.personal) setPersonal((prev) => ({ ...prev, ...parsed.personal }));
         if (parsed.education) setEducation(JSON.stringify(parsed.education, null, 2));
         if (parsed.experience) setExperience(JSON.stringify(parsed.experience, null, 2));
         if (parsed.projects) setProjects(JSON.stringify(parsed.projects, null, 2));
@@ -82,7 +86,7 @@ const AIResumeStudio = () => {
       
     } catch (err) {
       console.error(err);
-      toast.error(err.response?.data?.error || "Failed to parse file.");
+      toast.error(err.response?.data?.error || "That file couldn't be read. Try another PDF or DOCX.");
     } finally {
       setIsParsing(false);
       e.target.value = null; // reset input
@@ -95,9 +99,9 @@ const AIResumeStudio = () => {
       const resumeData = { personal, education, experience, projects, skills };
       const res = await axios.post(`${import.meta.env.VITE_API_URL}/api/ai/resume-build`, { resumeData });
       setGeneratedMarkdown(res.data.markdown);
-      toast.success("Resume generated!");
-    } catch (err) {
-      toast.error("Failed to generate resume");
+      toast.success('Resume ready');
+    } catch {
+      toast.error("The resume wasn't generated. Please try again.");
     } finally {
       setIsBuilding(false);
     }
@@ -134,366 +138,167 @@ const AIResumeStudio = () => {
   };
 
   const handleATSAnalyze = async () => {
-    if (!atsResumeText || !jobDescription) return toast.warning("Provide both Resume and Job Description.");
+    if (!atsResumeText || !jobDescription) return toast.error("Add your resume and the job description first.");
     setIsAnalyzing(true);
     try {
       const res = await axios.post(`${import.meta.env.VITE_API_URL}/api/ai/ats-analyze`, {
         resumeText: atsResumeText, jobDescription
       });
       setAtsResult(res.data);
-    } catch (err) {
-      toast.error("Failed to analyze ATS Score.");
+    } catch {
+      toast.error("The check didn't finish. Please try again.");
     } finally {
       setIsAnalyzing(false);
     }
   };
 
   const handleImproveResume = async () => {
-    if (!atsResumeText) return toast.warning("Provide Resume Text.");
+    if (!atsResumeText) return toast.error("Add your resume text first.");
     setIsImproving(true);
     try {
       const res = await axios.post(`${import.meta.env.VITE_API_URL}/api/ai/resume-improve`, {
         resumeText: atsResumeText
       });
       setImprovementResult(res.data);
-      toast.success("Improvements generated!");
-    } catch (err) {
-      toast.error("Failed to generate improvements.");
+    } catch {
+      toast.error("We couldn't suggest changes just now. Please try again.");
     } finally {
       setIsImproving(false);
     }
   };
 
   const handleGenerateCL = async () => {
-    if (!clResumeText || !clJobTitle || !clCompany || !clJobDesc) return toast.warning("Fill all fields.");
+    if (!clResumeText || !clJobTitle || !clCompany || !clJobDesc) return toast.error("Fill in every field first.");
     setIsGeneratingCl(true);
     try {
       const res = await axios.post(`${import.meta.env.VITE_API_URL}/api/ai/cover-letter`, {
         resumeText: clResumeText, jobTitle: clJobTitle, company: clCompany, jobDescription: clJobDesc
       });
       setCoverLetter(res.data.coverLetter);
-      toast.success("Cover Letter Generated!");
-    } catch (err) {
-      toast.error("Failed to generate cover letter.");
+    } catch {
+      toast.error("The cover letter wasn't written. Please try again.");
     } finally {
       setIsGeneratingCl(false);
     }
   };
 
-  // --- Render Helpers ---
-
-  const renderTabs = () => (
-    <div className="flex gap-4 mb-8 bg-white/50 dark:bg-slate-900/50 p-2 rounded-2xl backdrop-blur-md border border-slate-200 dark:border-white/10 w-fit mx-auto shadow-xl relative z-10 flex-wrap justify-center">
-      {[
-        { id: 'builder', icon: <FaPenFancy />, label: 'Resume Builder' },
-        { id: 'ats', icon: <FaChartLine />, label: 'ATS & Improver' },
-        { id: 'coverletter', icon: <FaEnvelopeOpenText />, label: 'Cover Letter' },
-      ].map(tab => (
-        <button
-          key={tab.id}
-          onClick={() => setActiveTab(tab.id)}
-          className={`flex items-center gap-2 px-6 py-3 rounded-xl font-bold transition-all duration-300 ${
-            activeTab === tab.id 
-              ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/30' 
-              : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white'
-          }`}
-        >
-          {tab.icon} {tab.label}
-        </button>
-      ))}
-    </div>
-  );
+  const bindPersonal = (key) => ({ value: personal[key] || '', onChange: (e) => setPersonal({ ...personal, [key]: e.target.value }) });
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 pt-28 pb-20 px-4 relative overflow-hidden font-sans">
-      <ToastContainer position="bottom-right" theme="colored" />
-      
-      {/* Background Orbs */}
-      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] rounded-full bg-indigo-600/20 blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] rounded-full bg-purple-600/20 blur-[120px] pointer-events-none" />
-      
-      <div className="max-w-7xl mx-auto relative z-10">
-        <div className="mb-6">
-          <button 
-            onClick={() => navigate(-1)} 
-            className="flex items-center gap-2 text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 font-bold transition-colors bg-white/50 dark:bg-slate-900/50 py-2 px-4 rounded-xl backdrop-blur-sm shadow-sm w-fit"
-          >
-            <FaArrowLeft /> Back to previous
-          </button>
-        </div>
-        <div className="text-center mb-12">
-          <motion.div 
-            initial={{ scale: 0 }} animate={{ scale: 1 }} 
-            className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white text-2xl mb-6 shadow-xl shadow-indigo-500/30"
-          >
-            <FaRobot />
-          </motion.div>
-          <motion.h1 initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="text-5xl md:text-6xl font-black text-slate-900 dark:text-white tracking-tight mb-4">
-            AI Career <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-500 to-purple-500">Studio</span>
-          </motion.h1>
-          <motion.p initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto">
-            Leverage elite AI models to build, parse, optimize, and generate your professional brand.
-          </motion.p>
-        </div>
+    <div className="page">
+      <PageHeader title="Resume studio" sub="Build a resume, check it against a job description, and write a matching cover letter." />
 
-        {renderTabs()}
-
-        <AnimatePresence mode="wait">
-          
-          {/* --- BUILDER TAB --- */}
-          {activeTab === 'builder' && (
-            <motion.div key="builder" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-              
-              {/* Form Side */}
-              <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200 dark:border-white/10 p-6 md:p-8 rounded-[2rem] shadow-xl flex flex-col max-h-[80vh] overflow-y-auto custom-scrollbar">
-                
-                <div className="flex justify-between items-center mb-6">
-                  <h2 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-3">
-                    <FaPenFancy className="text-indigo-500" /> Resume Editor
-                  </h2>
-                  <div className="relative overflow-hidden group">
-                    <button disabled={isParsing} className="px-4 py-2 bg-indigo-100 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 rounded-xl font-bold text-sm flex items-center gap-2 hover:bg-indigo-200 transition-colors disabled:opacity-50">
-                      {isParsing ? <FaSpinner className="animate-spin" /> : <FaUpload />} Auto-Fill PDF/DOCX
-                    </button>
-                    <input type="file" accept=".pdf,.docx" onChange={(e) => handleFileUpload(e, 'builder')} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" disabled={isParsing} />
-                  </div>
-                </div>
-
-                <div className="space-y-6">
-                  {/* Personal */}
-                  <div className="bg-slate-50 dark:bg-black/20 p-4 rounded-2xl border border-slate-200 dark:border-white/5 space-y-4">
-                    <h3 className="font-bold text-slate-700 dark:text-slate-300">Personal Details</h3>
-                    <div className="grid grid-cols-2 gap-4">
-                      <input placeholder="Name" value={personal.name} onChange={e => setPersonal({...personal, name: e.target.value})} className="w-full bg-white dark:bg-black/40 border border-slate-200 dark:border-white/10 rounded-xl p-3 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 text-sm" />
-                      <input placeholder="Email" value={personal.email} onChange={e => setPersonal({...personal, email: e.target.value})} className="w-full bg-white dark:bg-black/40 border border-slate-200 dark:border-white/10 rounded-xl p-3 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 text-sm" />
-                      <input placeholder="Phone" value={personal.phone} onChange={e => setPersonal({...personal, phone: e.target.value})} className="w-full bg-white dark:bg-black/40 border border-slate-200 dark:border-white/10 rounded-xl p-3 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 text-sm" />
-                      <input placeholder="Location" value={personal.location} onChange={e => setPersonal({...personal, location: e.target.value})} className="w-full bg-white dark:bg-black/40 border border-slate-200 dark:border-white/10 rounded-xl p-3 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 text-sm" />
-                    </div>
-                  </div>
-
-                  {/* Textareas */}
-                  {[
-                    { label: 'Experience (JSON or Text)', state: experience, setter: setExperience },
-                    { label: 'Education (JSON or Text)', state: education, setter: setEducation },
-                    { label: 'Projects (JSON or Text)', state: projects, setter: setProjects },
-                    { label: 'Skills (Comma separated)', state: skills, setter: setSkills },
-                  ].map((field, idx) => (
-                    <div key={idx} className="bg-slate-50 dark:bg-black/20 p-4 rounded-2xl border border-slate-200 dark:border-white/5">
-                      <h3 className="font-bold text-slate-700 dark:text-slate-300 mb-2">{field.label}</h3>
-                      <textarea 
-                        value={field.state} onChange={e => field.setter(e.target.value)}
-                        className="w-full h-24 bg-white dark:bg-black/40 border border-slate-200 dark:border-white/10 rounded-xl p-3 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 text-sm resize-none custom-scrollbar"
-                      />
-                    </div>
-                  ))}
-
-                  <button onClick={handleBuildResume} disabled={isBuilding} className="w-full py-4 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl font-bold text-lg transition-all shadow-xl shadow-indigo-500/30 flex justify-center items-center gap-3">
-                    {isBuilding ? <><FaSpinner className="animate-spin" /> Building...</> : <><FaMagic /> Build Markdown Resume</>}
-                  </button>
-                </div>
-              </div>
-
-              {/* Preview Side */}
-              <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200 dark:border-white/10 p-6 md:p-8 rounded-[2rem] shadow-xl flex flex-col h-[80vh]">
-                 <div className="flex justify-between items-center mb-6">
-                    <h2 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-3">
-                      <FaFileAlt className="text-purple-500" /> Preview
-                    </h2>
-                    {generatedMarkdown && (
-                      <button onClick={handleDownloadPDF} className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-white rounded-xl font-bold text-sm flex items-center gap-2 transition-colors shadow-lg shadow-emerald-500/30">
-                        <FaDownload /> Save PDF
-                      </button>
-                    )}
-                 </div>
-
-                 <div className="flex-1 bg-white border border-slate-200 rounded-2xl p-6 overflow-y-auto custom-scrollbar relative shadow-inner">
-                   {generatedMarkdown ? (
-                     <div ref={printRef} className="prose prose-sm max-w-none text-slate-800 markdown-resume font-serif p-4">
-                       <ReactMarkdown>{generatedMarkdown}</ReactMarkdown>
-                     </div>
-                   ) : (
-                     <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400">
-                       <FaFileAlt className="text-6xl mb-4 opacity-20" />
-                       <p className="font-medium">Your generated resume will appear here.</p>
-                     </div>
-                   )}
-                 </div>
-              </div>
-
-            </motion.div>
-          )}
-
-          {/* --- ATS & IMPROVER TAB --- */}
-          {activeTab === 'ats' && (
-            <motion.div key="ats" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200 dark:border-white/10 p-8 rounded-[2rem] shadow-xl">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
-                <div>
-                  <div className="flex justify-between items-center mb-2">
-                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300">Your Resume Text</label>
-                  </div>
-                  
-                  <div className="mb-4 relative overflow-hidden group">
-                     <div className="w-full border-2 border-dashed border-indigo-300 dark:border-indigo-500/30 bg-indigo-50/50 dark:bg-indigo-500/5 rounded-xl p-4 flex flex-col items-center justify-center text-center hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-colors cursor-pointer">
-                        <FaUpload className="text-2xl text-indigo-400 mb-2 group-hover:scale-110 transition-transform" />
-                        <span className="text-indigo-600 dark:text-indigo-400 font-bold text-sm">Upload PDF/DOCX from Device</span>
-                        <span className="text-slate-500 dark:text-slate-400 text-xs mt-1">Or paste your text below</span>
-                        <input type="file" accept=".pdf,.docx" onChange={(e) => handleFileUpload(e, 'ats')} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" disabled={isParsing}/>
-                     </div>
-                     {isParsing && (
-                        <div className="absolute inset-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm rounded-xl flex items-center justify-center">
-                          <FaSpinner className="animate-spin text-indigo-500 text-2xl mr-2" /> <span className="font-bold text-slate-900 dark:text-white animate-pulse">Extracting...</span>
-                        </div>
-                     )}
-                  </div>
-                  <textarea 
-                    value={atsResumeText} onChange={(e) => setAtsResumeText(e.target.value)}
-                    className="w-full h-48 bg-slate-50 dark:bg-black/20 border border-slate-200 dark:border-white/10 rounded-xl p-4 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none resize-none custom-scrollbar"
-                    placeholder="Paste your resume text here, or upload a file..."
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Target Job Description</label>
-                  <textarea 
-                    value={jobDescription} onChange={(e) => setJobDescription(e.target.value)}
-                    className="w-full h-48 bg-slate-50 dark:bg-black/20 border border-slate-200 dark:border-white/10 rounded-xl p-4 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 outline-none resize-none custom-scrollbar"
-                    placeholder="Paste the job description you are applying for..."
-                  />
-                </div>
-              </div>
-              
-              <div className="flex justify-center gap-4 mb-12 flex-wrap">
-                <button 
-                  onClick={handleATSAnalyze} disabled={isAnalyzing}
-                  className="px-8 py-4 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold text-lg transition-all shadow-xl shadow-indigo-500/30 flex items-center gap-3 disabled:opacity-70"
-                >
-                  {isAnalyzing ? <><FaSpinner className="animate-spin" /> Analyzing...</> : <><FaChartLine /> Analyze ATS Score</>}
-                </button>
-                <button 
-                  onClick={handleImproveResume} disabled={isImproving}
-                  className="px-8 py-4 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-bold text-lg transition-all shadow-xl shadow-rose-500/30 flex items-center gap-3 disabled:opacity-70"
-                >
-                  {isImproving ? <><FaSpinner className="animate-spin" /> Improving...</> : <><FaMagic /> Suggest Improvements</>}
-                </button>
-              </div>
-
-              {/* ATS Results */}
-              {atsResult && (
-                <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-                  <div className="bg-slate-50 dark:bg-black/20 border border-slate-200 dark:border-white/5 rounded-2xl p-6 flex flex-col items-center justify-center text-center">
-                    <div className="text-sm font-bold text-slate-500 dark:text-slate-400 mb-2 uppercase tracking-widest">Match Score</div>
-                    <div className={`text-6xl font-black ${atsResult.matchScore >= 80 ? 'text-emerald-500' : atsResult.matchScore >= 60 ? 'text-amber-500' : 'text-rose-500'}`}>
-                      {atsResult.matchScore}%
-                    </div>
-                  </div>
-                  <div className="bg-rose-50 dark:bg-rose-500/5 border border-rose-200 dark:border-rose-500/20 rounded-2xl p-6">
-                    <h4 className="font-bold text-rose-600 dark:text-rose-400 mb-4 flex items-center gap-2"><FaCheckCircle className="rotate-45" /> Missing Keywords</h4>
-                    <div className="flex flex-wrap gap-2">
-                      {atsResult.missingKeywords?.map((kw, i) => (
-                        <span key={i} className="px-3 py-1 bg-white dark:bg-rose-500/10 text-rose-600 dark:text-rose-300 rounded-lg text-sm font-medium border border-rose-100 dark:border-rose-500/20">{kw}</span>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="bg-indigo-50 dark:bg-indigo-500/5 border border-indigo-200 dark:border-indigo-500/20 rounded-2xl p-6">
-                    <h4 className="font-bold text-indigo-600 dark:text-indigo-400 mb-4 flex items-center gap-2"><FaMagic /> Actionable Advice</h4>
-                    <ul className="space-y-3">
-                      {atsResult.improvementSuggestions?.map((sug, i) => (
-                        <li key={i} className="text-sm text-slate-700 dark:text-slate-300 flex items-start gap-2">
-                          <FaArrowRight className="text-indigo-500 mt-1 flex-shrink-0" /> {sug}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </motion.div>
-              )}
-
-              {/* Improvement Results */}
-              {improvementResult && (
-                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="bg-slate-50 dark:bg-black/20 border border-slate-200 dark:border-white/5 rounded-2xl p-6">
-                  <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-6 flex items-center gap-3"><FaPenFancy className="text-rose-500" /> Suggested Re-writes</h3>
-                  <div className="space-y-4">
-                    {improvementResult.suggestions?.map((sug, idx) => (
-                      <div key={idx} className="bg-white dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
-                        <div className="text-sm text-slate-500 dark:text-slate-400 mb-2 line-through">"{sug.original}"</div>
-                        <div className="text-md font-bold text-emerald-600 dark:text-emerald-400 mb-2">"{sug.improved}"</div>
-                        <div className="text-xs font-medium text-slate-500 dark:text-slate-500 bg-slate-100 dark:bg-slate-900 p-2 rounded-lg">Why: {sug.reason}</div>
-                      </div>
-                    ))}
-                  </div>
-                </motion.div>
-              )}
-            </motion.div>
-          )}
-
-          {/* --- COVER LETTER TAB --- */}
-          {activeTab === 'coverletter' && (
-            <motion.div key="coverletter" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200 dark:border-white/10 p-8 rounded-[2rem] shadow-xl">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                <div className="space-y-6">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Job Title</label>
-                      <input type="text" value={clJobTitle} onChange={(e) => setClJobTitle(e.target.value)} className="w-full bg-slate-50 dark:bg-black/20 border border-slate-200 dark:border-white/10 rounded-xl p-3 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500" placeholder="e.g. Senior Dev" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Company</label>
-                      <input type="text" value={clCompany} onChange={(e) => setClCompany(e.target.value)} className="w-full bg-slate-50 dark:bg-black/20 border border-slate-200 dark:border-white/10 rounded-xl p-3 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500" placeholder="e.g. Google" />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Job Description</label>
-                    <textarea value={clJobDesc} onChange={(e) => setClJobDesc(e.target.value)} className="w-full h-32 bg-slate-50 dark:bg-black/20 border border-slate-200 dark:border-white/10 rounded-xl p-3 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 resize-none custom-scrollbar" placeholder="Paste JD..." />
-                  </div>
-                  <div className="flex justify-between items-center mb-2">
-                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300">Your Resume Text</label>
-                  </div>
-                  <div className="mb-4 relative overflow-hidden group">
-                     <div className="w-full border-2 border-dashed border-indigo-300 dark:border-indigo-500/30 bg-indigo-50/50 dark:bg-indigo-500/5 rounded-xl p-4 flex flex-col items-center justify-center text-center hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-colors cursor-pointer">
-                        <FaUpload className="text-2xl text-indigo-400 mb-2 group-hover:scale-110 transition-transform" />
-                        <span className="text-indigo-600 dark:text-indigo-400 font-bold text-sm">Upload PDF/DOCX from Device</span>
-                        <span className="text-slate-500 dark:text-slate-400 text-xs mt-1">Or paste your text below</span>
-                        <input type="file" accept=".pdf,.docx" onChange={(e) => handleFileUpload(e, 'coverletter')} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" disabled={isParsing}/>
-                     </div>
-                     {isParsing && (
-                        <div className="absolute inset-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm rounded-xl flex items-center justify-center">
-                          <FaSpinner className="animate-spin text-indigo-500 text-2xl mr-2" /> <span className="font-bold text-slate-900 dark:text-white animate-pulse">Extracting...</span>
-                        </div>
-                     )}
-                  </div>
-                  <textarea value={clResumeText} onChange={(e) => setClResumeText(e.target.value)} className="w-full h-32 bg-slate-50 dark:bg-black/20 border border-slate-200 dark:border-white/10 rounded-xl p-3 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 resize-none custom-scrollbar" placeholder="Paste resume..." />
-                  <button onClick={handleGenerateCL} disabled={isGeneratingCl} className="w-full py-4 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold text-lg transition-all shadow-xl shadow-indigo-500/30 flex justify-center items-center gap-3">
-                    {isGeneratingCl ? <><FaSpinner className="animate-spin" /> Generating...</> : <><FaMagic /> Generate Cover Letter</>}
-                  </button>
-                </div>
-
-                <div className="bg-slate-50 dark:bg-black/40 border border-slate-200 dark:border-white/5 rounded-2xl p-6 relative group">
-                  {coverLetter ? (
-                    <>
-                      <button 
-                        onClick={() => { navigator.clipboard.writeText(coverLetter); toast.success("Cover letter copied!"); }}
-                        className="absolute top-4 right-4 p-3 bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-500/20 transition-all opacity-0 group-hover:opacity-100 z-10"
-                        title="Copy to clipboard"
-                      >
-                        <FaCopy />
-                      </button>
-                      <div className="text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed text-sm font-medium custom-scrollbar h-[500px] overflow-y-auto pr-4 relative">
-                        {coverLetter}
-                      </div>
-                    </>
-                  ) : (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400 dark:text-slate-500">
-                      <FaEnvelopeOpenText className="text-6xl mb-4 opacity-20" />
-                      <p className="font-medium">Your tailored cover letter will appear here.</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </motion.div>
-          )}
-
-        </AnimatePresence>
+      <div role="tablist" aria-label="Resume tools" className="mb-8 flex gap-1 overflow-x-auto border-b border-line">
+        {TABS.map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={activeTab === id} onClick={() => setActiveTab(id)} className={`min-h-12 shrink-0 border-b-3 px-3 font-semibold transition-colors sm:px-4 ${activeTab === id ? 'border-mark text-ink' : 'border-transparent text-soft hover:text-ink'}`}>{label}</button>
+        ))}
       </div>
+
+      {activeTab === 'builder' && (
+        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-2">
+          <form onSubmit={(e) => { e.preventDefault(); handleBuildResume(); }} className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-2xl">Your details</h2>
+              <UploadButton busy={isParsing} onChange={(e) => handleFileUpload(e, 'builder')} />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Name" autoComplete="name" {...bindPersonal('name')} />
+              <Field label="Email" type="email" autoComplete="email" {...bindPersonal('email')} />
+              <Field label="Phone" type="tel" autoComplete="tel" {...bindPersonal('phone')} />
+              <Field label="Location" {...bindPersonal('location')} />
+            </div>
+            <Field label="Experience" as="textarea" rows={6} value={experience} onChange={(e) => setExperience(e.target.value)} placeholder="Role, company, dates, and what you did" />
+            <Field label="Education" as="textarea" rows={3} value={education} onChange={(e) => setEducation(e.target.value)} />
+            <Field label="Projects" as="textarea" rows={3} value={projects} onChange={(e) => setProjects(e.target.value)} />
+            <Field label="Skills" as="textarea" rows={2} hint="Separate skills with commas." value={skills} onChange={(e) => setSkills(e.target.value)} />
+            <button disabled={isBuilding} className="btn btn-primary w-full">{isBuilding && <Spinner />} {isBuilding ? 'Building resume' : 'Build resume'}</button>
+          </form>
+
+          <section className="lg:sticky lg:top-20">
+            <div className="mb-5 flex min-h-11 flex-wrap items-center justify-between gap-3">
+              <h2 className="text-2xl">Preview</h2>
+              {generatedMarkdown && <button onClick={handleDownloadPDF} className="btn btn-mark"><FiPrinter aria-hidden="true" /> Save as PDF</button>}
+            </div>
+            {generatedMarkdown ? (
+              <div className="overflow-y-auto rounded-xl border border-line bg-white p-6 sm:p-8 lg:max-h-[calc(100dvh-11rem)]">
+                <div ref={printRef} className="prose prose-sm max-w-none text-[#16181a]"><ReactMarkdown>{generatedMarkdown}</ReactMarkdown></div>
+              </div>
+            ) : <Placeholder>Your resume appears here once it&apos;s built.</Placeholder>}
+          </section>
+        </div>
+      )}
+
+      {activeTab === 'ats' && (
+        <>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Field label="Your resume" as="textarea" rows={11} value={atsResumeText} onChange={(e) => setAtsResumeText(e.target.value)} placeholder="Paste your resume, or upload a file below" />
+            <Field label="Job description" as="textarea" rows={11} value={jobDescription} onChange={(e) => setJobDescription(e.target.value)} placeholder="Paste the description of the job you want" />
+          </div>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button onClick={handleATSAnalyze} disabled={isAnalyzing} className="btn btn-primary">{isAnalyzing && <Spinner />} Check the match</button>
+            <button onClick={handleImproveResume} disabled={isImproving} className="btn btn-quiet">{isImproving && <Spinner />} Suggest better wording</button>
+            <UploadButton busy={isParsing} onChange={(e) => handleFileUpload(e, 'ats')} />
+          </div>
+
+          <div aria-live="polite">
+            {atsResult && (
+              <section className="card mt-10 grid gap-8 p-6 md:grid-cols-[auto_1fr_1.4fr]">
+                <div>
+                  <h2 className="text-lg">Match</h2>
+                  <div className="mt-2"><Score value={atsResult.matchScore} /></div>
+                </div>
+                <div>
+                  <h2 className="text-lg">Missing keywords</h2>
+                  <p className="mt-3 flex flex-wrap gap-1.5">{atsResult.missingKeywords?.length ? atsResult.missingKeywords.map((kw) => <span key={kw} className="tag">{kw}</span>) : 'None found'}</p>
+                </div>
+                <div>
+                  <h2 className="text-lg">What to change</h2>
+                  <ul className="mt-2 list-disc space-y-2 pl-5">{atsResult.improvementSuggestions?.map((s) => <li key={s}>{s}</li>)}</ul>
+                </div>
+              </section>
+            )}
+            {improvementResult && (
+              <section className="mt-10">
+                <h2 className="text-2xl">Suggested wording</h2>
+                <ul className="mt-4 divide-y divide-line border-y border-line">
+                  {improvementResult.suggestions?.map((s, i) => (
+                    <li key={i} className="grid gap-2 py-5 md:grid-cols-2 md:gap-8">
+                      <p className="text-soft"><del>{s.original}</del></p>
+                      <div><p className="font-semibold">{s.improved}</p><p className="mt-1.5 text-sm text-soft">{s.reason}</p></div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        </>
+      )}
+
+      {activeTab === 'coverletter' && (
+        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-2">
+          <form onSubmit={(e) => { e.preventDefault(); handleGenerateCL(); }} className="space-y-5">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Job title" value={clJobTitle} onChange={(e) => setClJobTitle(e.target.value)} />
+              <Field label="Company" value={clCompany} onChange={(e) => setClCompany(e.target.value)} />
+            </div>
+            <Field label="Job description" as="textarea" rows={6} value={clJobDesc} onChange={(e) => setClJobDesc(e.target.value)} />
+            <Field label="Your resume" as="textarea" rows={6} value={clResumeText} onChange={(e) => setClResumeText(e.target.value)} placeholder="Paste your resume, or upload a file" />
+            <div className="flex flex-wrap gap-2">
+              <button disabled={isGeneratingCl} className="btn btn-primary">{isGeneratingCl && <Spinner />} Write cover letter</button>
+              <UploadButton busy={isParsing} onChange={(e) => handleFileUpload(e, 'coverletter')} />
+            </div>
+          </form>
+          {coverLetter ? (
+            <section className="card p-6">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <h2 className="text-xl">Your cover letter</h2>
+                <button onClick={() => navigator.clipboard.writeText(coverLetter).then(() => toast.success('Copied'))} className="btn btn-quiet"><FiCopy aria-hidden="true" /> Copy</button>
+              </div>
+              <p className="max-w-[70ch] whitespace-pre-wrap leading-relaxed">{coverLetter}</p>
+            </section>
+          ) : <Placeholder>Your cover letter appears here.</Placeholder>}
+        </div>
+      )}
     </div>
   );
-};
-
-export default AIResumeStudio;
+}
