@@ -13,13 +13,14 @@
         // The logo intro plays once per visit.
         if (sessionStorage.getItem('intro') || matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('no-intro');
         sessionStorage.setItem('intro', '1');
+        // Every address gets this file, but the pre-rendered page belongs to the home address only
+        if (location.pathname === '/') document.documentElement.classList.add('home');
       })();
     </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource/barlow-semi-condensed/files/barlow-semi-condensed-latin-700-normal.woff2" />
     <title>JobPortal: find work, hire people</title>
     <style>
+      html:not(.home) #root[data-prerendered] { display: none; }
       #intro { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 1.25rem; background: #ffc21a; color: #16181a; clip-path: inset(0); animation: intro-failsafe 0s 8s forwards; }
       .no-intro #intro { display: none; }
       #intro svg { width: 6.5rem; overflow: visible; }

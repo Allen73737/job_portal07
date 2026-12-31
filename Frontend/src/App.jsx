@@ -62,7 +62,7 @@ function App() {
         }}
       />
       <GlobalLayout>
-        <Suspense fallback={<div className="page"><SkeletonRows /></div>}>
+        <Suspense fallback={<div className="page min-h-dvh"><SkeletonRows /></div>}>
           <Routes location={location} key={location.pathname}>
             <Route path="/" element={<LandingPage />} />
             <Route path="/all-jobs" element={<AllJobs />} />
