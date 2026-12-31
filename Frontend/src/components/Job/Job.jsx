@@ -92,7 +92,7 @@ export default function JobSeekerDashboard() {
   const [jobs, setJobs] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
   const [appliedJobIds, setAppliedJobIds] = useState([]);
-  const [shortlistedCount, setShortlistedCount] = useState(0);
+  const [interviewCount, setInterviewCount] = useState(0);
   const [aiMatches, setAiMatches] = useState([]);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isNegotiatorOpen, setIsNegotiatorOpen] = useState(false);
@@ -106,8 +106,8 @@ export default function JobSeekerDashboard() {
         axios.get(`${import.meta.env.VITE_API_URL}/api/interviews?email=${email}`).catch(() => ({ data: [] })),
       ]);
       setAppliedJobIds(appliedRes.data.map((j) => j._id));
-      setShortlistedCount(appliedRes.data.filter((job) =>
-        interviewsRes.data.some((inv) => inv.jobId?._id === job._id) || ['interview scheduled', 'shortlisted'].includes(job.status)
+      setInterviewCount(appliedRes.data.filter((job) =>
+        interviewsRes.data.some((inv) => inv.jobId?._id === job._id) || job.status === 'interview scheduled'
       ).length);
     } catch (err) {
       console.error(err);
@@ -171,7 +171,7 @@ export default function JobSeekerDashboard() {
   const counts = [
     ['Open jobs', jobs?.length ?? 0, '/all-jobs'],
     ['Applications', appliedJobIds.length, '/ap'],
-    ['Interviews', shortlistedCount, '/ap?filter=shortlisted'],
+    ['Interviews', interviewCount, '/ap?filter=shortlisted'],
   ];
 
   return (

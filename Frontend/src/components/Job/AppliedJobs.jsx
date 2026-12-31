@@ -9,7 +9,29 @@ import { CompanyMark, Confirm, Empty, Modal, PageHeader, SkeletonRows, StatusTag
 import { formatDate, formatSalary } from '../../lib';
 import { seekerToken } from '../../session';
 
-const isShortlisted = (job) => ['interview scheduled', 'shortlisted'].includes(job.status);
+const hasInterview = (job) => job.status === 'interview scheduled';
+
+const STAGES = ['Applied', 'Shortlisted', 'Interview', 'Result'];
+const STAGE = { shortlisted: 1, 'interview scheduled': 2, hired: 3, rejected: 3 };
+
+/** How far an application has got. A refusal fills only the last step, as earlier ones may have been skipped. */
+function Progress({ status }) {
+  const at = STAGE[status] || 0;
+  const refused = status === 'rejected';
+  return (
+    <ol className="grid grid-cols-4 gap-1.5" aria-label="Progress">
+      {STAGES.map((name, i) => {
+        const reached = refused ? i === 0 || i === 3 : i <= at;
+        return (
+          <li key={name} aria-current={i === at ? 'step' : undefined} className={`text-sm ${i === at ? 'font-semibold' : 'text-soft'}`}>
+            <span className={`mb-1.5 block h-1.5 rounded-sm transition-colors duration-500 ${!reached ? 'bg-sunken' : refused && i === 3 ? 'bg-bad' : 'bg-mark'}`} />
+            {name}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 function getGoogleCalendarLink({ interviewDate, interviewTime, link, message }) {
   // Dates are stored as text and may carry a time part; keep only the date.
@@ -48,7 +70,7 @@ export default function AppliedJobs() {
   const [resume, setResume] = useState(null);
   const [withdrawing, setWithdrawing] = useState(null);
   const [params, setParams] = useSearchParams();
-  const onlyShortlisted = params.get('filter') === 'shortlisted';
+  const onlyInterviews = params.get('filter') === 'shortlisted';
   const email = localStorage.getItem('email');
 
   const fetchApplications = useCallback(async () => {
@@ -92,18 +114,18 @@ export default function AppliedJobs() {
   };
 
   const visible = useMemo(() => {
-    const list = (jobs || []).filter((job) => !onlyShortlisted || isShortlisted(job));
+    const list = (jobs || []).filter((job) => !onlyInterviews || hasInterview(job));
     return list.sort((a, b) => {
-      if (sortBy === 'interview') return isShortlisted(b) - isShortlisted(a);
+      if (sortBy === 'interview') return hasInterview(b) - hasInterview(a);
       if (sortBy === 'company') return (a.company || '').localeCompare(b.company || '');
       return new Date(b.appliedAt) - new Date(a.appliedAt);
     });
-  }, [jobs, sortBy, onlyShortlisted]);
+  }, [jobs, sortBy, onlyInterviews]);
 
   return (
     <div className="page">
       <PageHeader title="Your applications" sub={jobs && `${jobs.length} sent`}>
-        <button aria-pressed={onlyShortlisted} onClick={() => setParams(onlyShortlisted ? {} : { filter: 'shortlisted' }, { replace: true })} className={`btn ${onlyShortlisted ? 'btn-mark' : 'btn-quiet'}`}>Interviews only</button>
+        <button aria-pressed={onlyInterviews} onClick={() => setParams(onlyInterviews ? {} : { filter: 'shortlisted' }, { replace: true })} className={`btn ${onlyInterviews ? 'btn-mark' : 'btn-quiet'}`}>Interviews only</button>
         <select className="input !w-auto" aria-label="Sort applications" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
           <option value="appliedAt">Newest first</option>
           <option value="interview">Interviews first</option>
@@ -114,13 +136,14 @@ export default function AppliedJobs() {
       {failed && !jobs ? (
         <Empty title="Applications didn't load" action={<button className="btn btn-primary" onClick={fetchApplications}>Try again</button>}>We couldn&apos;t reach the server.</Empty>
       ) : !jobs ? <div className="card"><SkeletonRows /></div> : visible.length === 0 ? (
-        <Empty title={onlyShortlisted ? 'No interviews yet' : 'No applications yet'} action={<Link to="/all-jobs" className="btn btn-primary">Find jobs</Link>}>
-          {onlyShortlisted ? 'When an employer schedules an interview, it appears here.' : 'Jobs you apply for appear here, along with their status.'}
+        <Empty title={onlyInterviews ? 'No interviews yet' : 'No applications yet'} action={<Link to="/all-jobs" className="btn btn-primary">Find jobs</Link>}>
+          {onlyInterviews ? 'When an employer schedules an interview, it appears here.' : 'Jobs you apply for appear here, along with their status.'}
         </Empty>
       ) : (
         <ul className="card divide-y divide-line">
           {visible.map((job) => (
-            <li key={job._id} className="flex flex-col gap-4 p-4 sm:p-5 md:flex-row md:items-center">
+            <li key={job._id} className="space-y-4 p-4 sm:p-5">
+              <div className="flex flex-col gap-4 md:flex-row md:items-center">
               <div className="flex min-w-0 flex-1 items-start gap-4">
                 <CompanyMark job={job} />
                 <div className="min-w-0">
@@ -136,6 +159,8 @@ export default function AppliedJobs() {
                 {job.companyWebsite && <a href={job.companyWebsite} target="_blank" rel="noopener noreferrer" className="btn btn-quiet"><FiExternalLink /> Website</a>}
                 <button onClick={() => setWithdrawing(job)} className="btn btn-danger">Withdraw</button>
               </div>
+              </div>
+              <Progress status={job.status} />
             </li>
           ))}
         </ul>
