@@ -9,7 +9,7 @@ import { Field, SkeletonRows, Spinner } from '../ui';
 /** What employers look for, and what is still missing. */
 function ProfileStrength({ user }) {
   const parts = [
-    ['Resume', user.resume?.data, 'a resume'],
+    ['Resume', user.resume?.fileName, 'a resume'],
     ['Photo', user.profilePhoto?.data, 'a photo'],
     ['Bio', (user.bio || '').trim().length >= 80, 'a bio of a few sentences'],
     ['Location', user.location, 'your location'],
@@ -41,7 +41,7 @@ function ProfileStrength({ user }) {
 export default function UserProfile() {
   const [user, setUser] = useState(null);
   const [resumeData, setResumeData] = useState(null);
-  const [resumeFileName, setResumeFileName] = useState(null);
+  const [isOpening, setIsOpening] = useState(false);
   const [open, setOpen] = useState(false);
   const [insights, setInsights] = useState({ totalApps: 0, shortlists: 0, conversionRate: 0 });
   const [bullet, setBullet] = useState('');
@@ -55,10 +55,6 @@ export default function UserProfile() {
     axios.get(`${import.meta.env.VITE_API_URL}/api/seeker/profile?email=${email}`)
       .then((res) => {
         setUser(res.data);
-        if (res.data.resume?.data) {
-          setResumeData(new Uint8Array(res.data.resume.data.data));
-          setResumeFileName(res.data.resume.fileName || 'Resume');
-        }
       })
       .catch(() => {
         toast.error("Your profile didn't load. Please try again.");
@@ -73,6 +69,24 @@ export default function UserProfile() {
       })
       .catch((err) => console.error(err));
   }, [navigate]);
+
+  const resumeFileName = user?.resume?.fileName;
+  // The file is only downloaded when someone wants to see it
+  const viewResume = async () => {
+    setIsOpening(true);
+    try {
+      if (!resumeData) {
+        const { data } = await axios.get(`${import.meta.env.VITE_API_URL}/api/seeker/resume`, { responseType: 'arraybuffer' });
+        setResumeData(new Uint8Array(data));
+      }
+      setOpen(true);
+    } catch (err) {
+      console.error(err);
+      toast.error("Your resume didn't open. Please try again.");
+    } finally {
+      setIsOpening(false);
+    }
+  };
 
   const handleGenerateBio = async () => {
     setIsGeneratingBio(true);
@@ -157,11 +171,11 @@ export default function UserProfile() {
           <ProfileStrength user={user} />
           <section className="card p-5">
             <h2 className="text-xl">Resume</h2>
-            {resumeData ? (
+            {resumeFileName ? (
               <>
                 <p className="mt-2 flex items-center gap-2 text-soft"><FiFileText className="shrink-0" aria-hidden="true" /> <span className="truncate">{resumeFileName}</span></p>
                 <div className="mt-4 grid grid-cols-2 gap-2">
-                  <button onClick={() => setOpen(true)} className="btn btn-quiet">View</button>
+                  <button onClick={viewResume} disabled={isOpening} className="btn btn-quiet">{isOpening && <Spinner />} View</button>
                   <Link to="/resume-studio" className="btn btn-quiet">Improve</Link>
                 </div>
               </>

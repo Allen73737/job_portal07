@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 import { FiCamera, FiUpload } from 'react-icons/fi';
 import { ErrorNote, Field, PageHeader, SkeletonRows, Spinner } from '../ui';
+import { shrinkPhoto } from '../../lib';
 
 const FIELDS = ['email', 'name', 'age', 'location', 'linkedin', 'bio'];
 
@@ -35,14 +36,18 @@ export default function EditProfile() {
     setResumeFile(file);
   };
 
-  const handlePhotoChange = (e) => {
+  const handlePhotoChange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     if (!file.type.startsWith('image/')) return toast.error('Choose an image file for your photo.');
-    setPhotoFile(file);
-    const reader = new FileReader();
-    reader.onloadend = () => setPhoto(reader.result);
-    reader.readAsDataURL(file);
+    try {
+      const small = await shrinkPhoto(file);
+      setPhotoFile(small);
+      setPhoto(URL.createObjectURL(small));
+    } catch (err) {
+      console.error(err);
+      toast.error("That image can't be opened. Try a JPG or PNG.");
+    }
   };
 
   const handleUpdate = async (e) => {

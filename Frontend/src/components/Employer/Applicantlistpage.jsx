@@ -199,6 +199,7 @@ export default function ApplicantListPage() {
   const [failed, setFailed] = useState(false);
   const [dialog, setDialog] = useState(null); // { kind, applicant }
   const [resume, setResume] = useState(null);
+  const [opening, setOpening] = useState(''); // whose resume is loading
   const [searchQuery, setSearchQuery] = useState('');
   const [matches, setMatches] = useState(null); // { [email]: reason }
   const [isSearching, setIsSearching] = useState(false);
@@ -252,6 +253,19 @@ export default function ApplicantListPage() {
     }
   };
 
+  const openResume = async (applicant) => {
+    setOpening(applicant.email);
+    try {
+      const { data } = await axios.get(`${API}/api/applicant/resume`, { params: { jobId, email: applicant.email }, responseType: 'arraybuffer' });
+      setResume({ bytes: new Uint8Array(data), fileName: applicant.resumeName });
+    } catch (err) {
+      console.error(err);
+      toast.error("The resume didn't open. Please try again.");
+    } finally {
+      setOpening('');
+    }
+  };
+
   // Steps the applicant hears about ask for details or a confirmation first
   const move = (applicant, status) => {
     const kind = { 'interview scheduled': 'interview', hired: 'hire', rejected: 'reject' }[status];
@@ -263,8 +277,8 @@ export default function ApplicantListPage() {
     if (!searchQuery.trim()) return setMatches(null);
     setIsSearching(true);
     try {
-      // Applicants have no id of their own here, so the email stands in; resumes are too large to send.
-      const candidates = applicants.map((a) => ({ ...a, resume: undefined, _id: a.email }));
+      // Applicants have no id of their own here, so the email stands in; private notes stay here.
+      const candidates = applicants.map((a) => ({ name: a.name, bio: a.bio, experience: a.experience, location: a.location, _id: a.email }));
       const { matchReasons } = await post('semantic-search', { query: searchQuery, candidates });
       setMatches(matchReasons || {});
     } catch {
@@ -308,7 +322,7 @@ export default function ApplicantListPage() {
         : shown.length === 0 ? <Empty title={applicants.length ? 'No one matches' : 'No applicants yet'}>{applicants.length ? 'Try another status, or describe the person in fewer words.' : 'People who apply for this job appear here.'}</Empty>
         : board ? <HiringBoard applicants={shown} onMove={move} />
         : (
-          <ul className="card divide-y divide-line">
+          <ul className="card long-list divide-y divide-line">
             {shown.map((app) => {
               const interview = app.interviewDetails;
               const open = !['hired', 'rejected'].includes(app.status);
@@ -334,7 +348,7 @@ export default function ApplicantListPage() {
                     <Review applicant={app} jobId={jobId} onSaved={(change) => patch(app, change)} />
                     <div className="mt-4 flex flex-wrap gap-2">
                       <Link to={`/employer/messages?job=${jobId}&with=${encodeURIComponent(app.email)}`} className="btn btn-quiet"><FiMail aria-hidden="true" /> Message</Link>
-                      {app.resume?.data && <button onClick={() => setResume(app.resume)} className="btn btn-quiet"><FiFileText aria-hidden="true" /> Resume</button>}
+                      {app.resumeName && <button onClick={() => openResume(app)} disabled={opening === app.email} className="btn btn-quiet">{opening === app.email ? <Spinner /> : <FiFileText aria-hidden="true" />} Resume</button>}
                       <button onClick={ask('summary')} className="btn btn-quiet">Summary</button>
                       <button onClick={ask('score')} className="btn btn-quiet">Match score</button>
                       <button onClick={ask('guide')} className="btn btn-quiet">Interview guide</button>
@@ -371,7 +385,7 @@ export default function ApplicantListPage() {
       <Confirm open={dialog?.kind === 'hire'} onClose={close} title="Mark as hired?" action="Mark as hired" tone="btn-primary" onConfirm={hire}>
         {dialog?.applicant.name} will see their status change to hired.
       </Confirm>
-      <ResumeModal open={!!resume} onClose={() => setResume(null)} resumeData={resume?.data?.data} resumeFileName={resume?.fileName || 'Resume'} />
+      <ResumeModal open={!!resume} onClose={() => setResume(null)} resumeData={resume?.bytes} resumeFileName={resume?.fileName || 'Resume'} />
     </div>
   );
 }
