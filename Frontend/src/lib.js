@@ -9,6 +9,9 @@ export function formatSalary(salary) {
   return `₹${s}`;
 }
 
+/** First number in a salary, so "5,00,000 - 8,00,000" counts as 5,00,000. */
+export const salaryNumber = (salary) => Number(String(salary ?? '').match(/\d[\d,]*/)?.[0].replace(/,/g, '') || 0);
+
 export function formatDate(value) {
   const d = new Date(value);
   return value && !isNaN(d) ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not set';

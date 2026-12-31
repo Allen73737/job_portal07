@@ -3,9 +3,16 @@ import axios from 'axios';
 import toast from 'react-hot-toast';
 import ReactMarkdown from 'react-markdown';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { FiArrowLeft, FiCheck, FiCopy, FiEdit3, FiHelpCircle, FiMail, FiMapPin } from 'react-icons/fi';
+import { FiArrowLeft, FiBookmark, FiCheck, FiCopy, FiEdit3, FiHelpCircle, FiLink, FiMail, FiMapPin } from 'react-icons/fi';
 import { CompanyMark, Empty, Modal, SkeletonRows, Spinner } from '../ui';
-import { formatSalary, jobType, timeAgo } from '../../lib';
+import { formatSalary, jobType, salaryNumber, timeAgo } from '../../lib';
+import { useSavedJobs } from '../../saved';
+
+const SORTS = {
+  newest: (a, b) => new Date(b.postedAt || 0) - new Date(a.postedAt || 0),
+  salary: (a, b) => salaryNumber(b.salary) - salaryNumber(a.salary),
+  company: (a, b) => (a.company || '').localeCompare(b.company || ''),
+};
 
 function CopyButton({ text }) {
   const [copied, setCopied] = useState(false);
@@ -16,20 +23,26 @@ function CopyButton({ text }) {
   );
 }
 
-function JobDetail({ job, isApplied, busy, onApply, onAi, onBack }) {
+function JobDetail({ job, isApplied, isSaved, onSave, busy, onApply, onAi, onBack }) {
   const tool = (kind, label, Icon) => (
     <button onClick={() => onAi(kind, job)} disabled={!!busy} className="btn btn-quiet">
       {busy === kind ? <Spinner /> : <Icon aria-hidden="true" />} {label}
     </button>
   );
+  const copyLink = () => navigator.clipboard.writeText(`${window.location.origin}/all-jobs?job=${job._id}`)
+    .then(() => toast.success('Link copied'), () => toast.error("The link couldn't be copied."));
   return (
     <article className="card p-5 sm:p-7">
       <button onClick={onBack} className="mb-4 inline-flex min-h-8 items-center gap-1.5 text-sm font-medium text-soft lg:hidden"><FiArrowLeft /> All results</button>
       <div className="flex items-start gap-4">
         <CompanyMark job={job} />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h2 className="text-2xl sm:text-3xl">{job.title}</h2>
           <p className="mt-1 text-soft">{job.company}</p>
+        </div>
+        <div className="-mr-2 -mt-1 flex shrink-0">
+          <button onClick={copyLink} className="btn-icon" aria-label="Copy link to this job" title="Copy link"><FiLink size={19} /></button>
+          <button onClick={() => onSave(job._id)} aria-pressed={isSaved} className="btn-icon" aria-label="Save this job" title={isSaved ? 'Remove from saved' : 'Save'}><FiBookmark size={20} className={`transition-transform duration-300 ${isSaved ? 'scale-115 fill-mark text-ink' : ''}`} /></button>
         </div>
       </div>
       <p className="mt-5 flex flex-wrap items-center gap-2">
@@ -67,6 +80,9 @@ export default function AllJobs() {
   const search = params.get('search') || '';
   const locationFilter = params.get('location') || '';
   const openId = params.get('job');
+  const onlySaved = params.has('saved');
+  const [sort, setSort] = useState('newest');
+  const [saved, toggleSaved] = useSavedJobs();
 
   const setParam = (key, value, options = { replace: true }) => {
     setParams((prev) => {
@@ -149,10 +165,9 @@ export default function AllJobs() {
     return jobs.filter((job) => {
       const matchesSearch = (job.title || '').toLowerCase().includes(s) || (job.company || '').toLowerCase().includes(s);
       const matchesLocation = (job.location || '').toLowerCase().includes(loc);
-      const numericSalary = parseInt(String(job.salary || '').replace(/[^0-9]/g, ''), 10) || 0;
-      return matchesSearch && matchesLocation && (!salaryFilter || numericSalary >= salaryFilter);
-    });
-  }, [jobs, search, locationFilter, salaryFilter]);
+      return matchesSearch && matchesLocation && (!salaryFilter || salaryNumber(job.salary) >= salaryFilter) && (!onlySaved || saved.includes(job._id));
+    }).sort(SORTS[sort]);
+  }, [jobs, search, locationFilter, salaryFilter, onlySaved, saved, sort]);
 
   const openJob = (id) => {
     setParam('job', id, { replace: !!openId });
@@ -172,14 +187,21 @@ export default function AllJobs() {
         <input className="input" type="number" min="0" aria-label="Minimum salary" placeholder="Minimum salary" value={salaryFilter || ''} onChange={(e) => setSalaryFilter(Number(e.target.value))} />
       </search>
 
-      <p className="my-5 text-sm text-soft" aria-live="polite">
-        {status === 'ready' && `${filteredJobs.length} ${filteredJobs.length === 1 ? 'job' : 'jobs'}`}
-      </p>
+      <div className={`my-5 flex flex-wrap items-center gap-2 ${openId ? 'max-lg:hidden' : ''}`}>
+        <p className="mr-auto text-soft" aria-live="polite">{status === 'ready' && `${filteredJobs.length} ${filteredJobs.length === 1 ? 'job' : 'jobs'}`}</p>
+        <button aria-pressed={onlySaved} onClick={() => setParam('saved', onlySaved ? '' : '1')} className={`btn ${onlySaved ? 'btn-mark' : 'btn-quiet'}`}><FiBookmark aria-hidden="true" /> Saved</button>
+        <select className="input !w-auto" aria-label="Sort jobs" value={sort} onChange={(e) => setSort(e.target.value)}>
+          <option value="newest">Newest first</option>
+          <option value="salary">Highest salary</option>
+          <option value="company">Company, A to Z</option>
+        </select>
+      </div>
 
       {status === 'loading' ? <div className="card"><SkeletonRows rows={6} /></div>
         : status === 'failed' ? <Empty title="Jobs didn't load" action={<button className="btn btn-primary" onClick={() => window.location.reload()}>Try again</button>}>We couldn&apos;t reach the server.</Empty>
         : filteredJobs.length === 0 && !openId ? (
-          <Empty title="No jobs match" action={<button className="btn btn-quiet" onClick={() => { setSalaryFilter(0); setParams({}); }}>Clear filters</button>}>Try a broader title, another city, or a lower minimum salary.</Empty>
+          onlySaved && !saved.length ? <Empty title="Nothing saved yet" action={<button className="btn btn-primary" onClick={() => setParam('saved', '')}>Browse jobs</button>}>Tap the bookmark on a job to keep it here. Saved jobs stay on this device.</Empty>
+          : <Empty title="No jobs match" action={<button className="btn btn-quiet" onClick={() => { setSalaryFilter(0); setParams({}); }}>Clear filters</button>}>Try a broader title, another city, or a lower minimum salary.</Empty>
         ) : (
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
             <ul className={`card divide-y divide-line overflow-hidden ${openId ? 'max-lg:hidden' : ''}`}>
@@ -194,6 +216,7 @@ export default function AllJobs() {
                         <span className="block text-soft">{job.company}, {job.location || 'Remote'}</span>
                         <span className="mt-1 block text-sm font-medium">{formatSalary(job.salary)}</span>
                       </span>
+                      {saved.includes(job._id) && <FiBookmark size={18} className="mt-1 shrink-0 fill-mark text-ink" aria-label="Saved" />}
                       {appliedJobIds.includes(job._id) && <span className="tag bg-good-soft text-good">Applied</span>}
                     </button>
                   </li>
@@ -202,7 +225,7 @@ export default function AllJobs() {
             </ul>
             {selected && (
               <div className={`lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto ${openId ? '' : 'max-lg:hidden'}`}>
-                <JobDetail key={selected._id} job={selected} isApplied={appliedJobIds.includes(selected._id)} busy={busy} onApply={handleApply} onAi={handleAi} onBack={() => setParam('job', '')} />
+                <JobDetail key={selected._id} job={selected} isApplied={appliedJobIds.includes(selected._id)} isSaved={saved.includes(selected._id)} onSave={toggleSaved} busy={busy} onApply={handleApply} onAi={handleAi} onBack={() => setParam('job', '')} />
               </div>
             )}
           </div>
