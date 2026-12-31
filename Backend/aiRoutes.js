@@ -140,7 +140,7 @@ router.post('/match', async (req, res) => {
         // Try fetching seeker from DB to use saved scores
         let seeker = null;
         if (email) {
-            seeker = await Seeker.findOne({ email });
+            seeker = await Seeker.findOne({ email }).select('aiMatches'); // the files aren't needed here
         }
 
         const validMatches = [];
@@ -230,7 +230,7 @@ Output Format MUST be exactly this JSON object, and it MUST contain exactly ${jo
             } catch (saveErr) {
                 if (saveErr.name === 'VersionError') {
                     try {
-                        const freshSeeker = await Seeker.findById(seeker._id);
+                        const freshSeeker = await Seeker.findById(seeker._id).select('aiMatches');
                         if (freshSeeker) {
                             for (const newMatch of parsed.matches) {
                                 const job = jobs[newMatch.jobIndex];
@@ -275,7 +275,7 @@ Output Format MUST be exactly this JSON object, and it MUST contain exactly ${jo
         
         // Optionally save these offline matches to the DB just like the real ones
         if (req.user.role === 'seeker') {
-           Seeker.findOne({ email: req.user.email }).then(seeker => {
+           Seeker.findOne({ email: req.user.email }).select('aiMatches').then(seeker => {
                if (seeker) {
                    if (!seeker.aiMatches) seeker.aiMatches = [];
                    fallbackMatches.forEach(fm => {

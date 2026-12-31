@@ -186,11 +186,27 @@ app.post('/api/seeker/login', authLimiter, async (req, res) => {
   }
 });
 
+const sendResume = async (res, email) => {
+  const seeker = await Seeker.findOne({ email }).select('resume');
+  if (!seeker?.resume?.data?.length) return res.status(404).json({ error: "No resume on file" });
+  res.set({ 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment', 'Cache-Control': 'private, no-store' });
+  res.send(seeker.resume.data);
+};
+
+app.get('/api/seeker/resume', requireRole('seeker'), async (req, res) => {
+  try {
+    await sendResume(res, req.user.email);
+  } catch (err) {
+    res.status(500).json({ error: "Failed to load the resume" });
+  }
+});
+
+// The resume file has its own address above; ?light=1 leaves out the photo too
 app.get('/api/seeker/profile', requireRole('seeker'), async (req, res) => {
   const { email } = req.user;
 
   try {
-    const seeker = await Seeker.findOne({ email });
+    const seeker = await Seeker.findOne({ email }).select(`name email age location linkedin bio resume.fileName resume.contentType${req.query.light ? '' : ' profilePhoto'}`);
     if (!seeker) return res.status(404).json({ error: "User not found" });
 
     res.status(200).json({
@@ -200,13 +216,11 @@ app.get('/api/seeker/profile', requireRole('seeker'), async (req, res) => {
       location: seeker.location,
       linkedin: seeker.linkedin,
       bio: seeker.bio,
-      bio: seeker.bio,
       profilePhoto: seeker.profilePhoto && seeker.profilePhoto.data ? {
         data: seeker.profilePhoto.data.toString('base64'),
         contentType: seeker.profilePhoto.contentType
       } : null,
-      resume: seeker.resume ? {
-        data: seeker.resume.data,
+      resume: seeker.resume?.fileName ? {
         contentType: seeker.resume.contentType,
         fileName: seeker.resume.fileName,
       } : null,
@@ -236,7 +250,7 @@ app.put('/api/seeker/profile', requireRole('seeker'), upload.fields([{ name: 're
       };
     }
 
-    const updated = await Seeker.findOneAndUpdate({ email }, updateData, { new: true }).select('-password -aiMatches');
+    const updated = await Seeker.findOneAndUpdate({ email }, updateData, { new: true }).select('-password -aiMatches -resume.data -profilePhoto');
     if (!updated) return res.status(404).json({ error: "User not found" });
 
     res.status(200).json({ message: "Profile updated", seeker: updated });
@@ -346,16 +360,14 @@ app.get("/api/jobs/employer-jobs", requireRole('employer'), async (req, res) => 
   const { email } = req.user;
 
   try {
-    const jobs = await Job.find({ postedBy: email }).sort({ createdAt: -1 });
+    const jobs = await Job.find({ postedBy: email }).sort({ createdAt: -1 }).lean();
+    const counts = await AppliedJob.aggregate([
+      { $match: { jobId: { $in: jobs.map((job) => job._id) } } },
+      { $group: { _id: "$jobId", count: { $sum: 1 } } },
+    ]);
+    const countOf = Object.fromEntries(counts.map((c) => [c._id, c.count]));
 
-    const jobsWithCounts = await Promise.all(
-      jobs.map(async (job) => {
-        const count = await AppliedJob.countDocuments({ jobId: job._id });
-        return { ...job.toObject(), applicationsCount: count };
-      })
-    );
-
-    res.status(200).json(jobsWithCounts);
+    res.status(200).json(jobs.map((job) => ({ ...job, applicationsCount: countOf[job._id] || 0 })));
   } catch (err) {
     res.status(500).json({ error: "Failed to fetch jobs" });
   }
@@ -487,12 +499,12 @@ app.get("/api/applied-jobs", requireRole('seeker'), async (req, res) => {
   const { email } = req.user;
 
   try {
-    const appliedJobs = await AppliedJob.find({ userEmail: email }).populate("jobId");
+    const appliedJobs = await AppliedJob.find({ userEmail: email }).select("-rating -notes -coverNote").populate("jobId", "-description -postedBy").lean();
 
     const jobs = appliedJobs
       .filter(item => item.jobId)
      .map(item => ({
-      ...item.jobId.toObject(),
+      ...item.jobId,
       status: item.status || "applied",
       appliedAt: item.appliedAt,
       interviewDetails: item.interviewDetails || null,
@@ -552,10 +564,13 @@ app.get("/api/applicant", requireRole('employer'), async (req, res) => {
 
   try {
     if (!(await ownsJob(req.user, jobId))) return res.status(403).json(NOT_YOURS);
-    const applications = await AppliedJob.find({ jobId });
-    const applicants = await Promise.all(
-      applications.map(async (app) => {
-        const seeker = await Seeker.findOne({ email: app.userEmail });
+    const applications = await AppliedJob.find({ jobId: String(jobId) }).lean();
+    // One query for everyone, without the files themselves
+    const seekers = await Seeker.find({ email: { $in: applications.map((app) => app.userEmail) } })
+      .select("name email age location linkedin bio resume.fileName").lean();
+    const seekerOf = new Map(seekers.map((seeker) => [seeker.email, seeker]));
+    const applicants = applications.map((app) => {
+        const seeker = seekerOf.get(app.userEmail);
         if (!seeker) return null;
 
         return {
@@ -565,19 +580,32 @@ app.get("/api/applicant", requireRole('employer'), async (req, res) => {
           location: seeker.location,
           linkedin: seeker.linkedin,
           bio: seeker.bio,
-          resume: seeker.resume,
+          resumeName: seeker.resume?.fileName,
           appliedAt: app.appliedAt,
           status: app.status || "applied",
           coverNote: app.coverNote,
           rating: app.rating || 0,
           notes: app.notes || ""
         };
-      })
-    );
+    });
 
     res.json(applicants.filter(Boolean));
   } catch (err) {
     res.status(500).json({ error: "Server error" });
+  }
+});
+
+// An applicant's resume file, fetched when the employer opens it
+app.get("/api/applicant/resume", requireRole('employer'), async (req, res) => {
+  const { jobId, email } = req.query;
+  if (!jobId || !email) return res.status(400).json({ error: "Missing jobId or email" });
+
+  try {
+    if (!(await ownsJob(req.user, jobId))) return res.status(403).json(NOT_YOURS);
+    if (!(await AppliedJob.exists({ jobId: String(jobId), userEmail: String(email) }))) return res.status(404).json({ error: "Application not found" });
+    await sendResume(res, String(email));
+  } catch (err) {
+    res.status(500).json({ error: "Failed to load the resume" });
   }
 });
 
@@ -607,8 +635,7 @@ app.get("/api/stats/interview-count", requireRole('employer'), async (req, res) 
   const { email } = req.user;
 
   try {
-    const jobs = await Job.find({ postedBy: email });
-    const jobIds = jobs.map((job) => job._id);
+    const jobIds = await Job.find({ postedBy: email }).distinct("_id");
     const count = await AppliedJob.countDocuments({ jobId: { $in: jobIds }, status: "interview scheduled" });
     res.json({ count });
   } catch (err) {
@@ -620,10 +647,10 @@ app.get("/api/employer/dashboard-data", requireRole('employer'), async (req, res
   const { email } = req.user;
 
   try {
-    const jobs = await Job.find({ postedBy: email }).sort({ createdAt: -1 }).lean();
+    const jobs = await Job.find({ postedBy: email }).select('-description').sort({ createdAt: -1 }).lean();
     const jobIds = jobs.map(j => j._id);
     
-    const applications = await AppliedJob.find({ jobId: { $in: jobIds } }).populate('jobId').lean();
+    const applications = await AppliedJob.find({ jobId: { $in: jobIds } }).select('-coverNote').sort({ appliedAt: -1 }).populate('jobId', 'title').lean();
     
     // Bulk fetch seeker info to avoid N+1 queries
     const uniqueEmails = [...new Set(applications.map(app => app.userEmail))];
@@ -734,7 +761,7 @@ app.get('/api/interviews', requireRole('seeker'), async (req, res) => {
   const { email } = req.user;
 
   try {
-    const interviews = await Interview.find({ seekerEmail: email }).populate("jobId");
+    const interviews = await Interview.find({ seekerEmail: email }).populate("jobId", "title company location").lean();
     res.json(interviews);
   } catch (err) {
     res.status(500).json({ error: "Failed to fetch interviews", details: err.message });
@@ -748,7 +775,7 @@ app.get('/api/interviews/job/:jobId', requireRole('employer'), async (req, res) 
 
   try {
     if (!(await ownsJob(req.user, jobId))) return res.status(403).json(NOT_YOURS);
-    const interviews = await Interview.find({ jobId }).populate("jobId");
+    const interviews = await Interview.find({ jobId }).lean();
     res.json(interviews);
   } catch (err) {
     res.status(500).json({ error: "Failed to fetch job-specific interviews", details: err.message });
@@ -766,8 +793,10 @@ app.use('/api/admin', requireRole('admin'));
 // ✅ Admin - Get all users
 app.get('/api/admin/users', async (req, res) => {
   try {
-    const employers = await Employer.find().select("email company");
-    const seekers = await Seeker.find().select("name email");
+    const [employers, seekers] = await Promise.all([
+      Employer.find().select("email company").lean(),
+      Seeker.find().select("name email").lean(),
+    ]);
 
     const users = [
       ...employers.map(e => ({
