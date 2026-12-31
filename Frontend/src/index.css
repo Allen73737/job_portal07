@@ -39,9 +39,14 @@
   --on-action: #16181a;
 }
 
+/* System fonts scaled to Barlow's width, so lines do not re-wrap when Barlow arrives */
+@font-face { font-family: "Barlow Fallback"; src: local("Arial"), local("Roboto"); size-adjust: 96%; }
+@font-face { font-family: "Barlow Fallback"; font-weight: 600 700; src: local("Arial Bold"), local("Roboto Bold"); size-adjust: 91%; }
+@font-face { font-family: "Barlow Semi Condensed Fallback"; font-weight: 600 700; src: local("Arial Bold"), local("Roboto Bold"); size-adjust: 83%; }
+
 @theme inline {
-  --font-sans: "Barlow", system-ui, sans-serif;
-  --font-display: "Barlow Semi Condensed", "Barlow", system-ui, sans-serif;
+  --font-sans: "Barlow", "Barlow Fallback", system-ui, sans-serif;
+  --font-display: "Barlow Semi Condensed", "Barlow Semi Condensed Fallback", system-ui, sans-serif;
   --color-paper: var(--paper);
   --color-raised: var(--raised);
   --color-sunken: var(--sunken);
@@ -220,6 +225,9 @@
 [data-seen="in"] .word > span { transition-delay: calc(var(--wait, 0ms) + var(--w) * 45ms); }
 [data-seen="below"] .word > span { transform: translateY(115%); }
 [data-seen="above"] .word > span { transform: translateY(-115%); }
+
+/* Rows out of sight are not laid out or painted, which keeps very long lists quick */
+.long-list > li { content-visibility: auto; contain-intrinsic-size: auto 6.5rem; }
 
 .checker {
   height: 28px;

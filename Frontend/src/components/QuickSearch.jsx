@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { FiArrowRight, FiBriefcase, FiSearch } from 'react-icons/fi';
+import { useDebounced } from '../hooks';
 import { formatSalary } from '../lib';
 
 /** Search box over the whole app: type to reach a page, an action or a live job. */
@@ -19,14 +20,19 @@ export default function QuickSearch({ actions, onClose }) {
     return () => dialog.close();
   }, []);
 
+  const settled = useDebounced(query.trim(), 200);
   useEffect(() => {
-    axios.get(`${import.meta.env.VITE_API_URL}/api/jobs`).then((res) => setJobs(res.data)).catch(() => setJobs(false));
-  }, []);
+    if (!settled) return setJobs(null);
+    const request = new AbortController();
+    axios.get(`${import.meta.env.VITE_API_URL}/api/jobs`, { signal: request.signal, params: { page: 1, limit: 7, search: settled } })
+      .then((res) => setJobs(res.data.items))
+      .catch(() => { if (!request.signal.aborted) setJobs(false); });
+    return () => request.abort();
+  }, [settled]);
 
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const has = (...texts) => words.every((w) => texts.join(' ').toLowerCase().includes(w));
-  const pages = actions.filter((a) => has(a.label));
-  const found = words.length && jobs ? jobs.filter((j) => has(j.title, j.company, j.location)).slice(0, 7) : [];
+  const pages = actions.filter((a) => words.every((w) => a.label.toLowerCase().includes(w)));
+  const found = words.length && jobs ? jobs : [];
   const results = [
     ...pages.map((a) => ({ key: a.label, title: a.label, icon: a.icon || FiArrowRight, run: a.run || (() => navigate(a.to)) })),
     ...found.map((j) => ({ key: j._id, title: j.title, sub: `${j.company}, ${j.location || 'Remote'}, ${formatSalary(j.salary)}`, icon: FiBriefcase, run: () => navigate(`/all-jobs?job=${j._id}`) })),

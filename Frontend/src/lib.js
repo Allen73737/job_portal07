@@ -9,9 +9,6 @@ export function formatSalary(salary) {
   return `₹${s}`;
 }
 
-/** First number in a salary, so "5,00,000 - 8,00,000" counts as 5,00,000. */
-export const salaryNumber = (salary) => Number(String(salary ?? '').match(/\d[\d,]*/)?.[0].replace(/,/g, '') || 0);
-
 export function formatDate(value) {
   const d = new Date(value);
   return value && !isNaN(d) ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not set';
@@ -29,13 +26,14 @@ export function timeAgo(value) {
 /** Whether people can still apply. */
 export const isJobOpen = (job) => !job.closed && (!job.deadline || job.deadline >= new Date().toISOString().slice(0, 10));
 
-const words = (job) => new Set(String(job.title).toLowerCase().match(/[a-z]{3,}/g));
-/** Other jobs with words of the title in common, same city first. */
-export function similarJobs(job, jobs, count = 3) {
-  const own = words(job);
-  return jobs.filter((j) => j._id !== job._id)
-    .map((j) => ({ j, score: [...words(j)].filter((w) => own.has(w)).length * 2 + (j.location === job.location ? 1 : 0) }))
-    .filter(({ score }) => score > 1).sort((a, b) => b.score - a.score).slice(0, count).map(({ j }) => j);
-}
-
 export const jobType = (job) => job.type || job.jobType || 'Full Time';
+
+/** A profile photo needs few pixels: makes it at most 512 wide or tall, as WebP where the browser can. */
+export async function shrinkPhoto(file) {
+  const image = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const scale = Math.min(1, 512 / Math.max(image.width, image.height));
+  const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(image.width * scale), height: Math.round(image.height * scale) });
+  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.85));
+  return blob && blob.size < file.size ? new File([blob], 'photo', { type: blob.type }) : file;
+}

@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { FiMessageSquare, FiSearch } from 'react-icons/fi';
 import { Chat, CompanyMark, CountStrip, Empty, Field, Modal, PageHeader, SkeletonRows, Spinner } from '../ui';
 import { formatSalary } from '../../lib';
+import { streamChat } from '../../api';
 import { useLiveEvent } from '../../live';
 
 const withoutFiles = (profile) => {
@@ -71,8 +72,7 @@ function Negotiator({ open, onClose, userProfile }) {
       const systemPrompt = `You are an HR Manager negotiating a salary with a candidate. 
 The candidate's profile details: ${userProfile ? JSON.stringify(withoutFiles(userProfile)) : 'Standard professional'}.
 Be realistic, slightly tough, but professional. Keep your responses short (max 2 sentences). Start by offering slightly less than they want if they ask high, or accepting if reasonable. Do not use placeholders, be direct.`;
-      const res = await axios.post(`${import.meta.env.VITE_API_URL}/api/ai/chat`, { messages: next, systemPrompt });
-      setMessages([...next, { role: 'assistant', content: res.data.reply }]);
+      await streamChat(next, systemPrompt, (content) => setMessages([...next, { role: 'assistant', content }]));
     } catch {
       setMessages([...next, { role: 'assistant', content: "(The practice session lost its connection. Send your message again to continue.)" }]);
     } finally {
@@ -89,6 +89,7 @@ Be realistic, slightly tough, but professional. Keep your responses short (max 2
 
 export default function JobSeekerDashboard() {
   const [jobs, setJobs] = useState(null);
+  const [openCount, setOpenCount] = useState(0);
   const [userProfile, setUserProfile] = useState(null);
   const [appliedJobIds, setAppliedJobIds] = useState([]);
   const [interviewCount, setInterviewCount] = useState(0);
@@ -125,18 +126,20 @@ export default function JobSeekerDashboard() {
 
     const loadJobs = async () => {
       const [jobsRes, profileRes] = await Promise.all([
-        axios.get(`${import.meta.env.VITE_API_URL}/api/jobs`).catch(() => ({ data: [] })),
-        axios.get(`${import.meta.env.VITE_API_URL}/api/seeker/profile?email=${email}`).catch(() => ({ data: null })),
+        axios.get(`${import.meta.env.VITE_API_URL}/api/jobs`, { params: { page: 1, limit: 6, full: 1 } }).catch(() => ({ data: { items: [], total: 0 } })),
+        axios.get(`${import.meta.env.VITE_API_URL}/api/seeker/profile?light=1`).catch(() => ({ data: null })),
       ]);
-      setJobs(jobsRes.data);
+      const { items, total } = jobsRes.data;
+      setJobs(items);
+      setOpenCount(total);
       setUserProfile(profileRes.data);
-      if (!profileRes.data || !jobsRes.data.length) return;
+      if (!profileRes.data || !items.length) return;
 
       // jobIndex in the reply refers to this same slice, so score exactly what is listed.
       setIsAnalyzing(true);
       axios.post(`${import.meta.env.VITE_API_URL}/api/ai/match`, {
         userProfile: withoutFiles(profileRes.data),
-        jobs: jobsRes.data.slice(0, 6).map(({ title, company, location, description }) => ({ title, company, location, description })),
+        jobs: items.map(({ title, company, location, description }) => ({ title, company, location, description })),
         email
       })
         .then((res) => setAiMatches(res.data.matches || []))
@@ -150,14 +153,13 @@ export default function JobSeekerDashboard() {
   useLiveEvent('application-updated', loadApplications);
 
   const handleApply = (jobId) => {
+    setAppliedJobIds((prev) => [...prev, jobId]); // shown at once, taken back if the server refuses
     axios.post(`${import.meta.env.VITE_API_URL}/api/apply`, { jobId, userEmail: localStorage.getItem('email') })
-      .then(() => {
-        setAppliedJobIds((prev) => [...prev, jobId]);
-        toast.success('Application sent');
-      })
+      .then(() => toast.success('Application sent'))
       .catch((err) => {
-        if (err.response?.status === 409) toast('You already applied for this job.');
-        else toast.error("Your application didn't go through. Please try again.");
+        if (err.response?.status === 409) return toast('You already applied for this job.');
+        setAppliedJobIds((prev) => prev.filter((id) => id !== jobId));
+        toast.error("Your application didn't go through. Please try again.");
       });
   };
 
@@ -167,7 +169,7 @@ export default function JobSeekerDashboard() {
   };
 
   const counts = [
-    ['Open jobs', jobs?.length ?? 0, '/all-jobs'],
+    ['Open jobs', openCount, '/all-jobs'],
     ['Applications', appliedJobIds.length, '/ap'],
     ['Interviews', interviewCount, '/ap?filter=shortlisted'],
   ];
@@ -195,7 +197,7 @@ export default function JobSeekerDashboard() {
             <Empty title="Nothing open right now">New roles show up here as soon as employers post them.</Empty>
           ) : (
             <ul className="card divide-y divide-line">
-              {jobs.slice(0, 6).map((job, i) => {
+              {jobs.map((job, i) => {
                 const match = aiMatches.find((m) => m.jobIndex === i);
                 const isApplied = appliedJobIds.includes(job._id);
                 return (
