@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
-import { FiPlus } from 'react-icons/fi';
+import { FiBarChart2, FiPlus } from 'react-icons/fi';
 import { Confirm, CountStrip, Empty, PageHeader, SkeletonRows, Spinner, StatusTag } from '../ui';
-import { formatSalary, timeAgo } from '../../lib';
+import { formatDate, formatSalary, isJobOpen, timeAgo } from '../../lib';
 
 const jobIdOf = (app) => app.jobId?._id || app.jobId;
 
@@ -72,9 +72,21 @@ export default function EmployerDashboard() {
     load();
   };
 
+  const toggleClosed = async (job) => {
+    const closed = isJobOpen(job);
+    try {
+      const { data: updated } = await axios.put(`${import.meta.env.VITE_API_URL}/api/jobs/${job._id}/closed`, { closed });
+      setData((prev) => ({ ...prev, jobs: prev.jobs.map((j) => (j._id === job._id ? { ...j, ...updated } : j)) }));
+      toast.success(closed ? 'Closed. You keep the applicants.' : 'Open for applications again');
+    } catch (err) {
+      console.error(err);
+      toast.error("The job wasn't updated. Please try again.");
+    }
+  };
+
   const { jobs = [], applications = [] } = data || {};
   const stats = {
-    jobs: jobs.length,
+    jobs: jobs.filter(isJobOpen).length,
     applications: applications.length,
     interviews: applications.filter((a) => a.status === 'interview scheduled').length,
     hires: applications.filter((a) => a.status === 'hired').length,
@@ -85,7 +97,7 @@ export default function EmployerDashboard() {
 
   return (
     <div className="page">
-      <PageHeader title={employer.company || 'Your dashboard'}>{postButton}</PageHeader>
+      <PageHeader title={employer.company || 'Your dashboard'}><Link to="/employer/insights" className="btn btn-quiet"><FiBarChart2 aria-hidden="true" /> Insights</Link>{postButton}</PageHeader>
 
       <CountStrip label="Hiring overview" className="grid-cols-2 lg:grid-cols-4" items={[
         ['Open jobs', stats.jobs, '/employer/stats/jobs'],
@@ -112,12 +124,13 @@ export default function EmployerDashboard() {
                 const count = applications.filter((a) => jobIdOf(a) === job._id).length;
                 return (
                   <li key={job._id} className="p-4 sm:p-5">
-                    <h3 className="text-lg">{job.title}</h3>
+                    <h3 className="flex flex-wrap items-center gap-2 text-lg">{job.title} {!isJobOpen(job) && <span className="tag font-sans">Closed</span>}</h3>
                     <p className="text-soft">{job.location}, {formatSalary(job.salary)}</p>
-                    {job.postedAt && <p className="text-sm text-soft">Posted {timeAgo(job.postedAt)}</p>}
+                    {job.postedAt && <p className="text-sm text-soft">{['Posted ' + timeAgo(job.postedAt), job.deadline && isJobOpen(job) && `closes ${formatDate(job.deadline)}`, job.views > 0 && `${job.views} ${job.views === 1 ? 'view' : 'views'}`].filter(Boolean).join(', ')}</p>}
                     <div className="mt-4 flex flex-wrap gap-2">
                       <Link to={`/applicant/${job._id}`} className="btn btn-primary">{count} {count === 1 ? 'applicant' : 'applicants'}</Link>
                       <Link to={`/job-post/${job._id}`} className="btn btn-quiet">Edit</Link>
+                      <button onClick={() => toggleClosed(job)} className="btn btn-quiet">{isJobOpen(job) ? 'Close' : 'Reopen'}</button>
                       <button onClick={() => setDeleting(job)} className="btn btn-danger">Delete</button>
                     </div>
                   </li>

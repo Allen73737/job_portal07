@@ -11,7 +11,7 @@ export default function JobPostPage() {
   const { jobId } = useParams();
   const isEdit = Boolean(jobId);
   const [employer] = useState(() => JSON.parse(localStorage.getItem('employer')));
-  const [form, setForm] = useState({ title: '', company: isEdit ? '' : employer.company || '', location: '', type: 'Full Time', salary: '', description: '' });
+  const [form, setForm] = useState({ title: '', company: isEdit ? '' : employer.company || '', location: '', type: 'Full Time', salary: '', deadline: '', description: '' });
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -98,6 +98,7 @@ Do not include any conversational filler. Keep it well-formatted with markdown o
         ) : (
           <>
             <Field label="Salary" placeholder="12,00,000 a year" hint="Shown in rupees unless you include another currency." required {...bind('salary')} />
+            <Field label="Last day to apply (optional)" type="date" hint="The job closes by itself after this day." {...bind('deadline')} />
             <Field label="Description" as="textarea" rows={14} hint="Markdown headings and lists are supported." disabled={generating} required {...bind('description')} />
             <button type="button" onClick={() => setShowAiModal(true)} disabled={generating} className="btn btn-quiet">
               {generating ? <Spinner /> : <FiEdit3 aria-hidden="true" />} {generating ? 'Drafting' : 'Draft it with AI'}
