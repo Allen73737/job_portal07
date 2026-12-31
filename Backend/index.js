@@ -420,7 +420,7 @@ app.get('/api/jobs/:id', async (req, res) => {
 
 /* --------------------------- APPLICATION ROUTES ------------------------- */
 app.post("/api/apply", requireRole('seeker'), async (req, res) => {
-  const { jobId } = req.body;
+  const { jobId, coverNote } = req.body;
   const userEmail = req.user.email;
   if (!jobId) return res.status(400).json({ error: "Missing jobId" });
 
@@ -431,7 +431,7 @@ app.post("/api/apply", requireRole('seeker'), async (req, res) => {
     const exists = await AppliedJob.findOne({ jobId, userEmail });
     if (exists) return res.status(409).json({ message: "Already applied" });
 
-    const newApp = await AppliedJob.create({ jobId, userEmail, status: "applied" });
+    const newApp = await AppliedJob.create({ jobId, userEmail, status: "applied", coverNote: String(coverNote || "").slice(0, 6000) });
     res.status(201).json({ message: "Application successful", newApp });
     const seeker = await Seeker.findOne({ email: userEmail }).select("name").lean();
     notify("employer", job.postedBy, `${seeker?.name || userEmail} applied for ${job.title}`, `/applicant/${job._id}`);
@@ -507,6 +507,25 @@ app.put("/api/applicant/status", requireRole('employer'), async (req, res) => {
   }
 });
 
+// Private rating and notes about an applicant
+app.put("/api/applicant/review", requireRole('employer'), async (req, res) => {
+  const { jobId, email, rating, notes } = req.body;
+  if (!jobId || !email) return res.status(400).json({ error: "Missing jobId or email" });
+
+  try {
+    if (!(await ownsJob(req.user, jobId))) return res.status(403).json(NOT_YOURS);
+    const updated = await AppliedJob.findOneAndUpdate(
+      { jobId: String(jobId), userEmail: String(email) },
+      { rating: Math.min(5, Math.max(0, Math.round(Number(rating)) || 0)), notes: String(notes || "").slice(0, 4000) },
+      { new: true }
+    );
+    if (!updated) return res.status(404).json({ error: "Application not found" });
+    res.json({ rating: updated.rating, notes: updated.notes });
+  } catch (err) {
+    res.status(500).json({ error: "Failed to save the review" });
+  }
+});
+
 app.get("/api/applicant", requireRole('employer'), async (req, res) => {
   const { jobId } = req.query;
   if (!jobId) return res.status(400).json({ error: "Missing jobId" });
@@ -528,7 +547,10 @@ app.get("/api/applicant", requireRole('employer'), async (req, res) => {
           bio: seeker.bio,
           resume: seeker.resume,
           appliedAt: app.appliedAt,
-          status: app.status || "applied"
+          status: app.status || "applied",
+          coverNote: app.coverNote,
+          rating: app.rating || 0,
+          notes: app.notes || ""
         };
       })
     );
