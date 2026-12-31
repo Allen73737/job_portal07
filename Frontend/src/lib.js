@@ -26,4 +26,16 @@ export function timeAgo(value) {
   return days < 30 ? `${days} days ago` : formatDate(value);
 }
 
+/** Whether people can still apply. */
+export const isJobOpen = (job) => !job.closed && (!job.deadline || job.deadline >= new Date().toISOString().slice(0, 10));
+
+const words = (job) => new Set(String(job.title).toLowerCase().match(/[a-z]{3,}/g));
+/** Other jobs with words of the title in common, same city first. */
+export function similarJobs(job, jobs, count = 3) {
+  const own = words(job);
+  return jobs.filter((j) => j._id !== job._id)
+    .map((j) => ({ j, score: [...words(j)].filter((w) => own.has(w)).length * 2 + (j.location === job.location ? 1 : 0) }))
+    .filter(({ score }) => score > 1).sort((a, b) => b.score - a.score).slice(0, count).map(({ j }) => j);
+}
+
 export const jobType = (job) => job.type || job.jobType || 'Full Time';
