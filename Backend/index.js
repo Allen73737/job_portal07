@@ -34,6 +34,15 @@ const io = new Server(server, {
   }
 });
 
+// With several instances, Redis passes live updates to whichever one a person is connected to
+const { redis } = require('./cache');
+if (redis) {
+  const subscriber = redis.duplicate();
+  subscriber.on('error', (err) => console.error('Redis subscriber:', err.message));
+  subscriber.connect().catch(() => {});
+  io.adapter(require('@socket.io/redis-adapter').createAdapter(redis, subscriber));
+}
+
 // Only signed-in people connect, and each one hears about their own activity
 io.use(async (socket, next) => {
   try {
@@ -879,6 +888,13 @@ process.on("uncaughtException", (err) => {
 
 process.on("unhandledRejection", (reason, promise) => {
   console.error("CRITICAL: Unhandled Rejection at:", promise, "reason:", reason);
+});
+
+// On a deploy the host asks this instance to stop: finish what's running, then leave
+process.once("SIGTERM", () => {
+  io.close();
+  server.close(() => mongoose.disconnect().finally(() => process.exit(0)));
+  setTimeout(() => process.exit(0), 10000).unref();
 });
 
 server.listen(port, () => {
