@@ -23,6 +23,8 @@ const bcrypt = require('bcryptjs');
 const { adminLogin, createToken, readToken, requireRole } = require('./middleware/auth');
 
 const app = express();
+// The host's proxy passes on each visitor's address; without this everyone shares one rate limit
+app.set('trust proxy', 1);
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
@@ -75,7 +77,7 @@ app.use(hpp());
 // Global Rate Limiting
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 300, // Limit each IP to 300 requests per windowMs
+  max: 1000, // Limit each IP to 1000 requests per windowMs
   message: "Too many requests from this IP, please try again later."
 });
 app.use('/api', globalLimiter);
@@ -84,8 +86,17 @@ app.use('/api', globalLimiter);
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 10,
+  skipSuccessfulRequests: true, // only failed attempts count
   message: "Too many login attempts, please try again after 15 minutes."
 });
+
+// Visitors can use the assistant without an account, so cap what one address can spend
+const chatLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 40,
+  message: { error: "Too many messages. Please try again in a few minutes." }
+});
+app.use('/api/ai/chat', chatLimiter);
 
 // Mount AI Routes
 const aiRoutes = require('./aiRoutes');
