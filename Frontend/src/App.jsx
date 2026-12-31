@@ -1,10 +1,12 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useLayoutEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Toaster } from 'react-hot-toast';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import LandingPage from './components/SignIn/LandingPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import GlobalLayout from './GlobalLayout';
 import { SkeletonRows } from './components/ui';
+import { prefersReducedMotion } from './motion';
 
 // Each screen loads on demand, so a visitor never downloads the dashboards.
 const JobPostPage = lazy(() => import('./components/Employer/JobPostPage'));
@@ -24,8 +26,28 @@ const EmployerStatsPage = lazy(() => import('./components/Employer/EmployerStats
 
 const guard = (role, page) => <ProtectedRoute role={role}>{page}</ProtectedRoute>;
 
-function App() {
+/** Keeps the old page up long enough for the browser to animate from it to the new one. */
+function usePageTransition() {
   const location = useLocation();
+  const [shown, setShown] = useState(location);
+  const samePage = location.pathname === shown.pathname;
+
+  useLayoutEffect(() => {
+    if (samePage) return;
+    const swap = () => {
+      setShown(location);
+      window.scrollTo(0, 0);
+    };
+    if (!document.startViewTransition || prefersReducedMotion()) return swap();
+    // Rejects when a newer navigation overtakes this one, which is fine.
+    document.startViewTransition(() => flushSync(swap)).ready.catch(() => {});
+  }, [location, samePage]);
+
+  return samePage ? location : shown;
+}
+
+function App() {
+  const location = usePageTransition();
   return (
     <>
       <Toaster
