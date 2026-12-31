@@ -145,6 +145,8 @@ const aiRoutes = require('./aiRoutes');
 // Visitors may use the assistant chat; every other AI tool needs an account
 app.use('/api/ai', (req, res, next) => (['/chat', '/chat/stream'].includes(req.path) ? next() : requireRole('seeker', 'employer', 'admin')(req, res, next)), aiRoutes);
 
+const vitals = require('./vitals');
+app.post('/api/vitals', vitals.collect);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/messages', require('./messages')(io));
 const { enqueue, handle } = require('./tasks');
@@ -801,6 +803,8 @@ app.post('/api/admin/login', authLimiter, adminLogin);
 
 // Everything under /api/admin from here on needs a signed-in admin
 app.use('/api/admin', requireRole('admin'));
+
+app.get('/api/admin/vitals', vitals.report);
 
 // ✅ Admin - Get all users
 app.get('/api/admin/users', async (req, res) => {
