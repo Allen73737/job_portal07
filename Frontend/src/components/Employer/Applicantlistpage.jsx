@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { useParams } from 'react-router-dom';
-import { FiFileText, FiLinkedin, FiMaximize2, FiMinimize2, FiSearch } from 'react-icons/fi';
+import { FiDownload, FiFileText, FiLinkedin, FiMaximize2, FiMinimize2, FiSearch } from 'react-icons/fi';
 import ResumeModal from '../Job/ResumeModal';
 import { Confirm, Empty, ErrorNote, Field, Modal, PageHeader, Score, SkeletonRows, Spinner, StatusTag, Working } from '../ui';
 import { formatDate } from '../../lib';
@@ -97,6 +97,23 @@ function ReportModal({ kind, applicant, job, onClose }) {
   );
 }
 
+const STATUS_NAMES = { applied: 'New', shortlisted: 'Shortlisted', 'interview scheduled': 'Interview', hired: 'Hired', rejected: 'Rejected' };
+const statusOf = (a) => (STATUS_NAMES[a.status] ? a.status : 'applied');
+
+function downloadCsv(applicants, job) {
+  const cell = (value) => {
+    const text = String(value ?? '');
+    // A leading = + - or @ would run as a formula when the file is opened in a spreadsheet.
+    return `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
+  };
+  const rows = applicants.map((a) => [a.name, a.email, a.location, STATUS_NAMES[statusOf(a)], formatDate(a.appliedAt), a.interviewDetails ? `${formatDate(a.interviewDetails.interviewDate)} ${a.interviewDetails.interviewTime}` : '', a.linkedin, a.bio]);
+  const csv = [['Name', 'Email', 'Location', 'Status', 'Applied', 'Interview', 'LinkedIn', 'Bio'], ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: `applicants-${(job?.title || 'job').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv` });
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 function InterviewForm({ applicant, jobId, onClose, onSaved }) {
   // An existing record means we are changing the interview, not creating another.
   const existing = applicant.interviewDetails;
@@ -151,6 +168,7 @@ export default function ApplicantListPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [matches, setMatches] = useState(null); // { [email]: reason }
   const [isSearching, setIsSearching] = useState(false);
+  const [only, setOnly] = useState('');
   const close = () => setDialog(null);
 
   const load = useCallback(async () => {
@@ -186,6 +204,17 @@ export default function ApplicantListPage() {
     toast.success(`${dialog.applicant.name} is hired`);
   };
 
+  const shortlist = async (applicant) => {
+    try {
+      await axios.put(`${API}/api/applicant/status`, { jobId, email: applicant.email, status: 'shortlisted' });
+      setStatus(applicant, 'shortlisted');
+      toast.success(`${applicant.name} is on the shortlist`);
+    } catch (err) {
+      console.error(err);
+      toast.error("The shortlist wasn't updated. Please try again.");
+    }
+  };
+
   const search = async (e) => {
     e.preventDefault();
     if (!searchQuery.trim()) return setMatches(null);
@@ -202,7 +231,7 @@ export default function ApplicantListPage() {
     }
   };
 
-  const shown = matches ? applicants.filter((a) => matches[a.email]) : applicants;
+  const shown = applicants?.filter((a) => (!matches || matches[a.email]) && (!only || statusOf(a) === only));
 
   return (
     <div className="page">
@@ -215,10 +244,22 @@ export default function ApplicantListPage() {
         )}
       </PageHeader>
 
+      {!!applicants?.length && (
+        <div className="mb-5 flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Filter by status" className="mr-auto flex flex-wrap gap-2">
+            {['', ...Object.keys(STATUS_NAMES)].map((key) => {
+              const count = key ? applicants.filter((a) => statusOf(a) === key).length : applicants.length;
+              return (!key || count > 0 || only === key) && <button key={key} aria-pressed={only === key} onClick={() => setOnly(key)} className={`btn ${only === key ? 'btn-mark' : 'btn-quiet'}`}>{STATUS_NAMES[key] || 'All'} <span className="tabular-nums">{count}</span></button>;
+            })}
+          </div>
+          <button onClick={() => downloadCsv(shown, job)} disabled={!shown.length} className="btn btn-quiet"><FiDownload aria-hidden="true" /> Download list</button>
+        </div>
+      )}
+
       {!jobId ? <Empty title="Choose a job first">Open a job from your dashboard to see who applied.</Empty>
         : failed && !applicants ? <Empty title="Applicants didn't load" action={<button onClick={load} className="btn btn-primary">Try again</button>}>We couldn&apos;t reach the server.</Empty>
         : !applicants ? <div className="card"><SkeletonRows /></div>
-        : shown.length === 0 ? <Empty title={matches ? 'No one matches' : 'No applicants yet'}>{matches ? 'Try describing the person in fewer words.' : 'People who apply for this job appear here.'}</Empty>
+        : shown.length === 0 ? <Empty title={applicants.length ? 'No one matches' : 'No applicants yet'}>{applicants.length ? 'Try another status, or describe the person in fewer words.' : 'People who apply for this job appear here.'}</Empty>
         : (
           <ul className="card divide-y divide-line">
             {shown.map((app) => {
@@ -257,7 +298,12 @@ export default function ApplicantListPage() {
                           <button onClick={ask('hire')} className="btn btn-primary">Mark as hired</button>
                           <button onClick={ask('interview')} className="btn btn-quiet">Change interview</button>
                         </>
-                      ) : <button onClick={ask('interview')} className="btn btn-primary">Schedule interview</button>}
+                      ) : (
+                        <>
+                          <button onClick={ask('interview')} className="btn btn-primary">Schedule interview</button>
+                          {app.status !== 'shortlisted' && <button onClick={() => shortlist(app)} className="btn btn-quiet">Shortlist</button>}
+                        </>
+                      )}
                       <button onClick={ask('reject')} className="btn btn-danger">Reject</button>
                     </div>
                   )}
