@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { FiBookmark, FiBriefcase, FiCalendar, FiFileText, FiGrid, FiLogOut, FiMail, FiMoon, FiPlusCircle, FiSearch, FiSend, FiSun, FiUser, FiUsers } from 'react-icons/fi';
+import { FiBarChart2, FiBookmark, FiBriefcase, FiCalendar, FiFileText, FiGrid, FiLogOut, FiMail, FiMoon, FiPlusCircle, FiSearch, FiSend, FiSun, FiUser, FiUsers } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import AIHeadhunter from './components/Job/AIHeadhunter';
 import { useScrollReveal } from './motion';
@@ -29,6 +29,7 @@ const NAV = {
     { to: '/job-post', label: 'Post a job', short: 'Post', icon: FiPlusCircle },
     { to: '/employer/stats/applications', label: 'Applicants', short: 'Applicants', icon: FiUsers },
     { to: '/employer/stats/interviews', label: 'Interviews', short: 'Interviews', icon: FiCalendar },
+    { to: '/employer/insights', label: 'Insights', short: 'Insights', icon: FiBarChart2 },
   ],
   admin: [],
 };
