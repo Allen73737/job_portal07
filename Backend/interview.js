@@ -10,4 +10,7 @@ const interviewSchema = new mongoose.Schema({
   link: { type: String },
 }, { timestamps: true });
 
+interviewSchema.index({ seekerEmail: 1 });
+interviewSchema.index({ jobId: 1 });
+
 module.exports = mongoose.model("Interview", interviewSchema);

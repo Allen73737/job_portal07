@@ -12,5 +12,8 @@ const appliedJobSchema = new mongoose.Schema({
   notes: { type: String, maxlength: 4000, default: '' }
 });
 
+appliedJobSchema.index({ jobId: 1, userEmail: 1 });
+appliedJobSchema.index({ userEmail: 1, appliedAt: -1 });
+
 module.exports = mongoose.model('AppliedJob', appliedJobSchema);
   
