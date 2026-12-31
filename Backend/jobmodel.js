@@ -8,7 +8,10 @@ const jobSchema = new mongoose.Schema({
   salary: { type: String, required: true },
   description: { type: String, required: true },
   postedBy: { type: String, required: true }, // employer email
-  postedAt: { type: Date, default: Date.now }
+  postedAt: { type: Date, default: Date.now },
+  closed: { type: Boolean, default: false },
+  deadline: { type: String, default: '' }, // last day to apply, YYYY-MM-DD
+  views: { type: Number, default: 0 }
 }, { timestamps: true }); // Enables createdAt and updatedAt
 
 const Job = mongoose.model("Job", jobSchema);

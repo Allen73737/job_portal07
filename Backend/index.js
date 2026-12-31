@@ -70,6 +70,11 @@ const notifySeeker = async (update) => {
 
 // Employers can only manage jobs they posted themselves
 const ownsJob = (user, jobId) => Job.exists({ _id: String(jobId), postedBy: user.email });
+// Jobs people can still apply for
+const today = () => new Date().toISOString().slice(0, 10);
+const openJobs = () => ({ closed: { $ne: true }, $or: [{ deadline: { $in: [null, ''] } }, { deadline: { $gte: today() } }] });
+const isOpen = (job) => !job.closed && (!job.deadline || job.deadline >= today());
+const cleanDeadline = (value) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '');
 const NOT_YOURS = { error: "This job isn't yours to manage" };
 const port = process.env.PORT || 5005;
 
@@ -341,10 +346,10 @@ app.get("/api/jobs/employer-jobs", requireRole('employer'), async (req, res) => 
 });
 
 app.post('/api/jobs', requireRole('employer'), async (req, res) => {
-  const { title, company, location, type, salary, description } = req.body;
+  const { title, company, location, type, salary, description, deadline } = req.body;
 
   try {
-    const newJob = await Job.create({ title, company, location, type, salary, description, postedBy: req.user.email });
+    const newJob = await Job.create({ title, company, location, type, salary, description, deadline: cleanDeadline(deadline), postedBy: req.user.email });
     res.status(201).json(newJob);
     jobAlerts.announce(newJob);
   } catch (error) {
@@ -354,7 +359,7 @@ app.post('/api/jobs', requireRole('employer'), async (req, res) => {
 
 app.get('/api/jobs', async (req, res) => {
   try {
-    const jobs = await Job.find();
+    const jobs = await Job.find(openJobs());
     res.status(200).json(jobs);
   } catch (error) {
     res.status(500).send(error.message);
@@ -363,14 +368,34 @@ app.get('/api/jobs', async (req, res) => {
 
 app.put('/api/jobs/:id', requireRole('employer', 'admin'), async (req, res) => {
   // postedBy is left out so a job can't be moved to another account
-  const { title, company, location, type, salary, description } = req.body;
+  const { title, company, location, type, salary, description, deadline } = req.body;
   try {
     if (req.user.role !== 'admin' && !(await ownsJob(req.user, req.params.id))) return res.status(403).json(NOT_YOURS);
-    const updated = await Job.findByIdAndUpdate(req.params.id, { title, company, location, type, salary, description }, { new: true });
+    const updated = await Job.findByIdAndUpdate(req.params.id, { title, company, location, type, salary, description, ...(deadline !== undefined && { deadline: cleanDeadline(deadline) }) }, { new: true });
     res.json(updated);
   } catch (error) {
     res.status(500).send(error.message);
   }
+});
+
+app.put('/api/jobs/:id/closed', requireRole('employer'), async (req, res) => {
+  try {
+    if (!(await ownsJob(req.user, req.params.id))) return res.status(403).json(NOT_YOURS);
+    const closed = req.body.closed === true;
+    const job = await Job.findById(req.params.id);
+    job.closed = closed;
+    // Reopening after the deadline would leave the job hidden, so the old date goes
+    if (!closed && !isOpen(job)) job.deadline = '';
+    await job.save();
+    res.json(job);
+  } catch (error) {
+    res.status(500).json({ error: "Failed to update the job" });
+  }
+});
+
+app.post('/api/jobs/:id/view', async (req, res) => {
+  if (mongoose.isValidObjectId(req.params.id)) await Job.updateOne({ _id: req.params.id }, { $inc: { views: 1 } }, { timestamps: false });
+  res.status(204).end();
 });
 
 app.delete('/api/jobs/:id', requireRole('employer', 'admin'), async (req, res) => {
@@ -402,6 +427,7 @@ app.post("/api/apply", requireRole('seeker'), async (req, res) => {
   try {
     const job = await Job.findById(String(jobId));
     if (!job) return res.status(404).json({ error: "Job not found" });
+    if (!isOpen(job)) return res.status(410).json({ error: "This job is no longer taking applications" });
     const exists = await AppliedJob.findOne({ jobId, userEmail });
     if (exists) return res.status(409).json({ message: "Already applied" });
 
