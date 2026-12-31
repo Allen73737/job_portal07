@@ -2,11 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { Link, useNavigate } from 'react-router-dom';
-import io from 'socket.io-client';
 import { FiMessageSquare, FiSearch } from 'react-icons/fi';
 import { Chat, CompanyMark, CountStrip, Empty, Field, Modal, PageHeader, SkeletonRows, Spinner } from '../ui';
 import { formatSalary } from '../../lib';
-import { seekerToken } from '../../session';
+import { useLiveEvent } from '../../live';
 
 const withoutFiles = (profile) => {
   const safe = { ...profile };
@@ -93,6 +92,7 @@ export default function JobSeekerDashboard() {
   const [userProfile, setUserProfile] = useState(null);
   const [appliedJobIds, setAppliedJobIds] = useState([]);
   const [interviewCount, setInterviewCount] = useState(0);
+  const [nextInterview, setNextInterview] = useState(null);
   const [aiMatches, setAiMatches] = useState([]);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isNegotiatorOpen, setIsNegotiatorOpen] = useState(false);
@@ -106,6 +106,12 @@ export default function JobSeekerDashboard() {
         axios.get(`${import.meta.env.VITE_API_URL}/api/interviews?email=${email}`).catch(() => ({ data: [] })),
       ]);
       setAppliedJobIds(appliedRes.data.map((j) => j._id));
+      const now = Date.now();
+      const live = appliedRes.data.filter((j) => !['hired', 'rejected'].includes(j.status)).map((j) => j._id);
+      setNextInterview(interviewsRes.data
+        .map((inv) => ({ ...inv, starts: new Date(`${String(inv.interviewDate).slice(0, 10)}T${inv.interviewTime}`) }))
+        .filter((inv) => live.includes(inv.jobId?._id) && inv.starts.getTime() > now - 3600000)
+        .sort((a, b) => a.starts - b.starts)[0] || null);
       setInterviewCount(appliedRes.data.filter((job) =>
         interviewsRes.data.some((inv) => inv.jobId?._id === job._id) || job.status === 'interview scheduled'
       ).length);
@@ -140,16 +146,8 @@ export default function JobSeekerDashboard() {
 
     loadJobs();
     loadApplications();
-
-    const socket = io(import.meta.env.VITE_API_URL, { auth: { token: seekerToken() } });
-    socket.on('application-updated', (data) => {
-      if (data.email === email) {
-        toast('One of your applications has a new status.');
-        loadApplications();
-      }
-    });
-    return () => socket.disconnect();
   }, [loadApplications]);
+  useLiveEvent('application-updated', loadApplications);
 
   const handleApply = (jobId) => {
     axios.post(`${import.meta.env.VITE_API_URL}/api/apply`, { jobId, userEmail: localStorage.getItem('email') })
@@ -222,6 +220,18 @@ export default function JobSeekerDashboard() {
         </section>
 
         <aside className="space-y-6">
+          {nextInterview && (
+            <section className="rounded-xl bg-mark p-5 text-on-mark">
+              <h2 className="text-xl">Your next interview</h2>
+              <p className="mt-3 font-display text-3xl font-bold">{nextInterview.starts.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}, {nextInterview.interviewTime}</p>
+              <p className="mt-1 font-medium">{nextInterview.jobId.title} at {nextInterview.jobId.company}</p>
+              <p>{nextInterview.mode}</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {nextInterview.link && <a href={nextInterview.link} target="_blank" rel="noopener noreferrer" className="btn bg-[#16181a] text-white">Join</a>}
+                <Link to={`/messages?job=${nextInterview.jobId._id}`} className="btn border border-[#16181a]">Message employer</Link>
+              </div>
+            </section>
+          )}
           <SkillGap userProfile={userProfile} />
           <section className="card p-5">
             <h2 className="text-xl">Practise the salary talk</h2>
