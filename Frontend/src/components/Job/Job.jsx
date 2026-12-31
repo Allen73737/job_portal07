@@ -6,6 +6,7 @@ import io from 'socket.io-client';
 import { FiMessageSquare, FiSearch } from 'react-icons/fi';
 import { Chat, CompanyMark, CountStrip, Empty, Field, Modal, PageHeader, SkeletonRows, Spinner } from '../ui';
 import { formatSalary } from '../../lib';
+import { seekerToken } from '../../session';
 
 const withoutFiles = (profile) => {
   const safe = { ...profile };
@@ -140,7 +141,7 @@ export default function JobSeekerDashboard() {
     loadJobs();
     loadApplications();
 
-    const socket = io(import.meta.env.VITE_API_URL);
+    const socket = io(import.meta.env.VITE_API_URL, { auth: { token: seekerToken() } });
     socket.on('application-updated', (data) => {
       if (data.email === email) {
         toast('One of your applications has a new status.');

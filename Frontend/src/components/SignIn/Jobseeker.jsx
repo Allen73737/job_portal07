@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import AuthLayout from './AuthLayout';
+import { startSession } from '../../session';
 import { ErrorNote, Field, PasswordField, Spinner } from '../ui';
 
 const STEPS = ['About you', 'Your background', 'Sign-in details'];
@@ -28,8 +29,8 @@ export default function JobSeekerLogin() {
     setLoading(true);
     setError('');
     try {
-      await axios.post(`${import.meta.env.VITE_API_URL}/api/seeker/login`, { email: formData.email, password: formData.password });
-      localStorage.setItem('email', formData.email);
+      const { data } = await axios.post(`${import.meta.env.VITE_API_URL}/api/seeker/login`, { email: formData.email, password: formData.password });
+      startSession('seeker', data.email, data.token);
       toast.success('Signed in');
       navigate('/job');
     } catch (err) {
@@ -46,8 +47,8 @@ export default function JobSeekerLogin() {
     try {
       const form = new FormData();
       Object.keys(formData).forEach((key) => { if (formData[key]) form.append(key, formData[key]); });
-      await axios.post(`${import.meta.env.VITE_API_URL}/api/seeker/register`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
-      localStorage.setItem('email', formData.email);
+      const { data } = await axios.post(`${import.meta.env.VITE_API_URL}/api/seeker/register`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
+      startSession('seeker', data.email, data.token);
       toast.success('Account created');
       navigate('/job');
     } catch (err) {
@@ -109,10 +110,10 @@ export default function JobSeekerLogin() {
               <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-soft p-4 focus-within:outline-2 focus-within:outline-ink hover:bg-sunken">
                 <FiUpload size={20} aria-hidden="true" />
                 <span className="min-w-0">
-                  <span className="block truncate font-semibold">{formData.resume?.name || 'Add your resume (optional)'}</span>
+                  <span className="block truncate font-semibold">{formData.resume?.name || 'Add your resume'}</span>
                   <span className="text-sm text-soft">PDF, DOC or DOCX</span>
                 </span>
-                <input type="file" name="resume" accept=".pdf,.doc,.docx" onChange={handleChange} className="sr-only" />
+                <input type="file" name="resume" accept=".pdf,.doc,.docx" onChange={handleChange} required={!formData.resume} className="sr-only" />
               </label>
             </>
           )}

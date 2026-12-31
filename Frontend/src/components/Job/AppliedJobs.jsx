@@ -7,6 +7,7 @@ import { FiCalendar, FiExternalLink, FiFileText } from 'react-icons/fi';
 import ResumeModal from './ResumeModal';
 import { CompanyMark, Confirm, Empty, Modal, PageHeader, SkeletonRows, StatusTag } from '../ui';
 import { formatDate, formatSalary } from '../../lib';
+import { seekerToken } from '../../session';
 
 const isShortlisted = (job) => ['interview scheduled', 'shortlisted'].includes(job.status);
 
@@ -70,7 +71,7 @@ export default function AppliedJobs() {
 
   useEffect(() => {
     fetchApplications();
-    const socket = io(import.meta.env.VITE_API_URL);
+    const socket = io(import.meta.env.VITE_API_URL, { auth: { token: seekerToken() } });
     socket.on('application-updated', (data) => { if (data.email === email) fetchApplications(); });
     return () => socket.disconnect();
   }, [fetchApplications, email]);

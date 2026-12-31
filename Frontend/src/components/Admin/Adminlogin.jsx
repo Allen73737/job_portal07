@@ -2,6 +2,7 @@ import { useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import AuthLayout from '../SignIn/AuthLayout';
+import { startSession } from '../../session';
 import { ErrorNote, Field, PasswordField, Spinner } from '../ui';
 
 export default function AdminLogin() {
@@ -21,7 +22,7 @@ export default function AdminLogin() {
         email: formData.email.trim().toLowerCase(),
         password: formData.password.trim()
       });
-      localStorage.setItem('adminToken', data.token);
+      startSession('admin', data.token, data.token);
       navigate('/adb');
     } catch (err) {
       setError(err.response?.data?.error || "We couldn't reach the server. Check your connection and try again.");

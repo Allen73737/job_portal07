@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { FiBriefcase, FiCalendar, FiFileText, FiGrid, FiLogOut, FiMoon, FiPlusCircle, FiSearch, FiSend, FiSun, FiUser, FiUsers } from 'react-icons/fi';
+import toast from 'react-hot-toast';
 import AIHeadhunter from './components/Job/AIHeadhunter';
+import { currentRole, endSession } from './session';
 
 const NAV = {
   visitor: [
@@ -25,19 +27,6 @@ const NAV = {
   admin: [],
 };
 
-const SEEKER_PATHS = ['job', 'ap', 'resume-studio', 'profile', 'editprofile'];
-const EMPLOYER_PATHS = ['d', 'job-post', 'applicant', 'employer'];
-
-function currentRole(pathname) {
-  const section = pathname.split('/')[1];
-  const seeker = localStorage.getItem('email');
-  const employer = localStorage.getItem('employer');
-  if (section === 'adb' || section === 'adl') return 'admin';
-  if (employer && EMPLOYER_PATHS.includes(section)) return 'employer';
-  if (seeker && SEEKER_PATHS.includes(section)) return 'seeker';
-  return seeker ? 'seeker' : employer ? 'employer' : 'visitor';
-}
-
 export default function GlobalLayout({ children }) {
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
   const { pathname } = useLocation();
@@ -48,6 +37,16 @@ export default function GlobalLayout({ children }) {
 
   useEffect(() => window.scrollTo(0, 0), [pathname]);
 
+  // Refresh the current page: guarded ones then redirect to sign-in, public ones stay put.
+  useEffect(() => {
+    const onEnd = () => {
+      toast.error('Your session has ended. Please sign in again.', { id: 'auth-toast' });
+      navigate(window.location.pathname + window.location.search, { replace: true });
+    };
+    window.addEventListener('session-ended', onEnd);
+    return () => window.removeEventListener('session-ended', onEnd);
+  }, [navigate]);
+
   const toggleTheme = () => {
     document.documentElement.classList.toggle('dark', !dark);
     localStorage.setItem('theme', dark ? 'light' : 'dark');
@@ -55,7 +54,7 @@ export default function GlobalLayout({ children }) {
   };
 
   const signOut = () => {
-    localStorage.removeItem(role === 'seeker' ? 'email' : 'employer');
+    endSession(role);
     sessionStorage.clear();
     navigate('/');
   };

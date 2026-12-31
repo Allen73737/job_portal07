@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
+import { endSession } from '../../session';
 import { FiCornerUpLeft, FiCornerUpRight, FiEdit2, FiTrash2 } from 'react-icons/fi';
 import { Confirm, Empty, ErrorNote, Field, Modal, PageHeader, SkeletonRows, Spinner } from '../ui';
 
 const API = import.meta.env.VITE_API_URL;
-const auth = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('adminToken')}` } });
 const has = (text, query) => (text || '').toLowerCase().includes(query.toLowerCase());
 
 function Table({ heads, children }) {
@@ -86,20 +86,10 @@ export default function AdminDashboard() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    // An expired or invalid session goes back to the sign-in page.
-    const id = axios.interceptors.response.use(undefined, (err) => {
-      if (err.response?.status === 401) {
-        localStorage.removeItem('adminToken');
-        toast.error('Your admin session has ended. Sign in again.', { id: 'auth-toast' });
-        navigate('/adl');
-      }
-      return Promise.reject(err);
-    });
-    Promise.all([axios.get(`${API}/api/admin/users`, auth()), axios.get(`${API}/api/jobs`)])
+    Promise.all([axios.get(`${API}/api/admin/users`), axios.get(`${API}/api/jobs`)])
       .then(([usersRes, jobsRes]) => { setUsers(usersRes.data); setJobs(jobsRes.data); setStatus('ready'); })
       .catch((err) => { console.error(err); setStatus('failed'); });
-    return () => axios.interceptors.response.eject(id);
-  }, [navigate]);
+  }, []);
 
   const saveJob = async (id, { title, company }) => {
     const { data } = await axios.put(`${API}/api/jobs/${id}`, { title, company });
@@ -128,11 +118,11 @@ export default function AdminDashboard() {
   const confirmDelete = async () => {
     const { type, data } = deleting;
     if (type === 'user') {
-      await axios.delete(`${API}/api/admin/users/${encodeURIComponent(data.email)}`, auth());
+      await axios.delete(`${API}/api/admin/users/${encodeURIComponent(data.email)}`);
       setUsers((prev) => prev.filter((u) => u.email !== data.email));
       toast.success('User deleted');
     } else {
-      await axios.delete(`${API}/api/admin/jobs/${data._id}`, auth());
+      await axios.delete(`${API}/api/admin/jobs/${data._id}`);
       setJobs((prev) => prev.filter((j) => j._id !== data._id));
       const others = (s) => s.filter((e) => e.id !== data._id);
       setUndoStack(others);
@@ -149,7 +139,7 @@ export default function AdminDashboard() {
       <PageHeader title="Administration">
         <button onClick={() => step(undoStack, setUndoStack, setRedoStack, 'before', 'Edit undone')} disabled={!undoStack.length} className="btn btn-quiet"><FiCornerUpLeft aria-hidden="true" /> Undo edit</button>
         <button onClick={() => step(redoStack, setRedoStack, setUndoStack, 'after', 'Edit restored')} disabled={!redoStack.length} className="btn btn-quiet"><FiCornerUpRight aria-hidden="true" /> Redo</button>
-        <button onClick={() => { localStorage.removeItem('adminToken'); navigate('/adl'); }} className="btn btn-quiet">Sign out</button>
+        <button onClick={() => { endSession('admin'); navigate('/adl'); }} className="btn btn-quiet">Sign out</button>
       </PageHeader>
 
       <div role="tablist" aria-label="Admin sections" className="mb-6 flex gap-1 overflow-x-auto border-b border-line">

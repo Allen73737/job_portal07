@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import AuthLayout from './AuthLayout';
+import { startSession } from '../../session';
 import { ErrorNote, Field, PasswordField, Spinner } from '../ui';
 
 const BLANK = { email: '', password: '', company: '' };
@@ -27,7 +28,7 @@ export default function Employer() {
     setError('');
     try {
       const { data } = await axios.post(`${import.meta.env.VITE_API_URL}/api/employer/${isSignUp ? 'register' : 'login'}`, formData);
-      localStorage.setItem('employer', JSON.stringify(data.employer));
+      startSession('employer', JSON.stringify(data.employer), data.token);
       toast.success(data.message);
       navigate('/d');
     } catch (err) {
