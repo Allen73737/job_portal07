@@ -16,11 +16,11 @@ const AppliedJob = require("./appliedJobModel");
 // Security Packages
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
-const mongoSanitize = require('express-mongo-sanitize');
-const xss = require('xss-clean');
 const hpp = require('hpp');
 const bcrypt = require('bcryptjs');
 const { adminLogin, createToken, readToken, requireRole } = require('./middleware/auth');
+
+const compression = require('compression');
 
 const app = express();
 // The host's proxy passes on each visitor's address; without this everyone shares one rate limit
@@ -81,6 +81,7 @@ const port = process.env.PORT || 5005;
 const upload = multer({ storage: multer.memoryStorage() });
 
 app.use('/uploads/resumes', express.static(path.join(__dirname, 'uploads/resumes')));
+app.use(compression()); // Brotli, or gzip for older clients
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 app.use(cors({
@@ -89,8 +90,6 @@ app.use(cors({
 
 // Global Security Middlewares
 app.use(helmet());
-// app.use(mongoSanitize()); // Disabled due to Express 5 incompatibility (req.query is getter only)
-// app.use(xss()); // Disabled due to Express 5 incompatibility
 app.use(hpp());
 
 // Global Rate Limiting
@@ -99,6 +98,22 @@ const globalLimiter = rateLimit({
   max: 1000, // Limit each IP to 1000 requests per windowMs
   message: "Too many requests from this IP, please try again later."
 });
+// Names requests that take over a second, so slow ones show up in the log without tracing
+app.use((req, res, next) => {
+  const start = performance.now();
+  res.on('finish', () => {
+    const ms = Math.round(performance.now() - start);
+    if (ms > 1000) console.warn(`Slow request: ${req.method} ${req.baseUrl}${req.path} ${res.statusCode} ${ms}ms`);
+  });
+  next();
+});
+
+// For load balancers and uptime checks
+app.get('/healthz', (req, res) => {
+  const ready = mongoose.connection.readyState === 1;
+  res.status(ready ? 200 : 503).json({ ready });
+});
+
 app.use('/api', globalLimiter);
 
 // Strict Rate Limiting for Auth Routes

@@ -10,11 +10,17 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@opentelemetry/exporter-trace-otlp-http": "^0.303.0",
+    "@opentelemetry/instrumentation-express": "^0.75.0",
+    "@opentelemetry/instrumentation-http": "^0.303.0",
+    "@opentelemetry/instrumentation-mongodb": "^0.80.0",
+    "@opentelemetry/sdk-node": "^0.303.0",
+    "@socket.io/redis-adapter": "^8.3.0",
     "bcryptjs": "^3.0.3",
+    "compression": "^1.8.2",
     "cors": "^2.8.5",
     "dotenv": "^17.4.2",
     "express": "^5.1.0",
-    "express-mongo-sanitize": "^2.2.0",
     "express-rate-limit": "^8.5.2",
     "groq-sdk": "^1.2.1",
     "helmet": "^8.2.0",
@@ -23,7 +29,7 @@
     "mongoose": "^8.16.0",
     "multer": "^2.0.1",
     "pdf-parse": "^2.4.5",
-    "socket.io": "^4.8.3",
-    "xss-clean": "^0.1.4"
+    "redis": "^6.4.0",
+    "socket.io": "^4.8.3"
   }
 }
