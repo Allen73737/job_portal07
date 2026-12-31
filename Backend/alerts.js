@@ -24,7 +24,7 @@ const matches = (alert, job) =>
   (!alert.company || lower(job.company) === lower(alert.company)) &&
   (!alert.minSalary || salaryNumber(job.salary) >= alert.minSalary);
 
-module.exports = (notify) => {
+module.exports = ({ enqueue }) => {
   const router = express.Router();
   router.use(requireRole("seeker"));
   router.get("/", async (req, res) => {
@@ -46,13 +46,10 @@ module.exports = (notify) => {
 
   /** Tells each person once about a new job, however many of their alerts it fits. */
   const announce = async (job) => {
-    try {
-      const people = new Set();
-      for await (const alert of Alert.find().lean().cursor()) if (matches(alert, job)) people.add(alert.email);
-      for (const email of people) await notify("seeker", email, `New job for you: ${job.title} at ${job.company}`, `/all-jobs?job=${job._id}`);
-    } catch (err) {
-      console.error("Job alerts failed:", err);
-    }
+    if (!job) return; // deleted before its turn came
+    const people = new Set();
+    for await (const alert of Alert.find().lean().cursor()) if (matches(alert, job)) people.add(alert.email);
+    await enqueue("notify", ...[...people].map((email) => ({ role: "seeker", email, text: `New job for you: ${job.title} at ${job.company}`, link: `/all-jobs?job=${job._id}` })));
   };
 
   return { router, announce };

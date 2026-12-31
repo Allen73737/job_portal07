@@ -138,7 +138,10 @@ app.use('/api/ai', (req, res, next) => (req.path === '/chat' ? next() : requireR
 
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/messages', require('./messages')(io));
-const jobAlerts = require('./alerts')(notify);
+const { enqueue, handle } = require('./tasks');
+const jobAlerts = require('./alerts')({ enqueue });
+handle('job-alerts', async ({ jobId }) => jobAlerts.announce(await Job.findById(jobId).lean()));
+handle('notify', ({ role, email, text, link }) => notify(role, email, text, link));
 app.use('/api/alerts', jobAlerts.router);
 
 /* --------------------------- SEEKER ROUTES --------------------------- */
@@ -380,7 +383,7 @@ app.post('/api/jobs', requireRole('employer'), async (req, res) => {
     const newJob = await Job.create({ title, company, location, type, salary, description, deadline: cleanDeadline(deadline), postedBy: req.user.email });
     await forget('jobs');
     res.status(201).json(newJob);
-    jobAlerts.announce(newJob);
+    enqueue('job-alerts', { jobId: String(newJob._id) }).catch((err) => console.error('Job alerts not queued:', err));
   } catch (error) {
     res.status(500).send(error.message);
   }
