@@ -21,28 +21,6 @@ import AIResumeStudio from './components/Resume/AIResumeStudio';
 import EmployerStatsPage from './components/Employer/EmployerStatsPage';
 import GlobalLayout from './GlobalLayout';
 
-// Ultra-Premium Liquid Blur Page Transition
-function PageTransition({ children }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 30, filter: "blur(15px)", scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, filter: "blur(0px)", scale: 1 }}
-      exit={{ opacity: 0, y: -30, filter: "blur(15px)", scale: 0.98 }}
-      transition={{ 
-        type: "spring", 
-        stiffness: 120, 
-        damping: 25, 
-        mass: 1,
-        opacity: { duration: 0.4 },
-        filter: { duration: 0.5 }
-      }}
-      className="w-full h-full"
-    >
-      {children}
-    </motion.div>
-  );
-}
-
 function App() {
   const location = useLocation();
   return (
@@ -67,29 +45,27 @@ function App() {
         }} 
       />
       <GlobalLayout>
-      <div className="w-full h-full">
-        <AnimatePresence mode="wait">
+        <div className="w-full h-full">
           <Routes location={location} key={location.pathname}>
-            <Route path='/editprofile' element={<ProtectedRoute role="seeker"><PageTransition><EditProfile/></PageTransition></ProtectedRoute>}/>
-            <Route path='/d' element={<ProtectedRoute role="employer"><PageTransition><EmployerDashboard/></PageTransition></ProtectedRoute>}/>
-            <Route path='/employer/stats/:type' element={<ProtectedRoute role="employer"><PageTransition><EmployerStatsPage/></PageTransition></ProtectedRoute>} />
-            <Route path='/applicant' element={<ProtectedRoute role="employer"><PageTransition><ApplicantListPage/></PageTransition></ProtectedRoute>}/>
-            <Route path="/applicant/:jobId" element={<ProtectedRoute role="employer"><PageTransition><ApplicantListPage /></PageTransition></ProtectedRoute>} />
-            <Route path='/ap' element={<ProtectedRoute role="seeker"><PageTransition><AppliedJobs/></PageTransition></ProtectedRoute>}/>
-            <Route path='/all-jobs' element={<PageTransition><AllJobs/></PageTransition>}/>
-            <Route path='/profile' element={<ProtectedRoute role="seeker"><PageTransition><Profile/></PageTransition></ProtectedRoute>}/>
-            <Route path='/resume-studio' element={<ProtectedRoute role="seeker"><PageTransition><AIResumeStudio/></PageTransition></ProtectedRoute>}/>
-            <Route path='/' element={<PageTransition><LandingPage/></PageTransition>}/>
-            <Route path="/job-post" element={<ProtectedRoute role="employer"><PageTransition><JobPostPage/></PageTransition></ProtectedRoute>}/>
-            <Route path="/e" element={<PageTransition><Employerlogin/></PageTransition>}/>
-            <Route path="/j" element={<PageTransition><Jobseeker/></PageTransition>}/>  
-            <Route path="/job" element={<ProtectedRoute role="seeker"><PageTransition><Job/></PageTransition></ProtectedRoute>} /> 
-            <Route path="/job-post/:jobId" element={<ProtectedRoute role="employer"><PageTransition><JobPostPage /></PageTransition></ProtectedRoute>} />
-            <Route path="/adl" element={<PageTransition><AdminLogin/></PageTransition>} /> 
-            <Route path="/adb" element={<ProtectedRoute role="admin"><PageTransition><AdminDashboard/></PageTransition></ProtectedRoute>} /> 
+            <Route path='/editprofile' element={<ProtectedRoute role="seeker"><EditProfile/></ProtectedRoute>}/>
+            <Route path='/d' element={<ProtectedRoute role="employer"><EmployerDashboard/></ProtectedRoute>}/>
+            <Route path='/employer/stats/:type' element={<ProtectedRoute role="employer"><EmployerStatsPage/></ProtectedRoute>} />
+            <Route path='/applicant' element={<ProtectedRoute role="employer"><ApplicantListPage/></ProtectedRoute>}/>
+            <Route path="/applicant/:jobId" element={<ProtectedRoute role="employer"><ApplicantListPage /></ProtectedRoute>} />
+            <Route path='/ap' element={<ProtectedRoute role="seeker"><AppliedJobs/></ProtectedRoute>}/>
+            <Route path='/all-jobs' element={<AllJobs/>}/>
+            <Route path='/profile' element={<ProtectedRoute role="seeker"><Profile/></ProtectedRoute>}/>
+            <Route path='/resume-studio' element={<ProtectedRoute role="seeker"><AIResumeStudio/></ProtectedRoute>}/>
+            <Route path='/' element={<LandingPage/>}/>
+            <Route path="/job-post" element={<ProtectedRoute role="employer"><JobPostPage/></ProtectedRoute>}/>
+            <Route path="/e" element={<Employerlogin/>}/>
+            <Route path="/j" element={<Jobseeker/>}/>  
+            <Route path="/job" element={<ProtectedRoute role="seeker"><Job/></ProtectedRoute>} /> 
+            <Route path="/job-post/:jobId" element={<ProtectedRoute role="employer"><JobPostPage /></ProtectedRoute>} />
+            <Route path="/adl" element={<AdminLogin/>} /> 
+            <Route path="/adb" element={<ProtectedRoute role="admin"><AdminDashboard/></ProtectedRoute>} /> 
           </Routes>   
-        </AnimatePresence>
-      </div>
+        </div>
       </GlobalLayout>
     </>
   )

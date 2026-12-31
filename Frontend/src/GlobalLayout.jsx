@@ -6,12 +6,11 @@ import { FaBriefcase, FaFacebookF, FaTwitter, FaLinkedinIn, FaSearch, FaArrowUp 
 import { FiSun, FiMoon } from 'react-icons/fi';
 import { Link, useLocation } from 'react-router-dom';
 // eslint-disable-next-line no-unused-vars
-import { motion, AnimatePresence, useScroll, useMotionValueEvent, useTransform, useVelocity, useSpring } from 'framer-motion';
-import Particles from "react-tsparticles";
-import { loadSlim } from "tsparticles-slim";
+import { motion, AnimatePresence, useScroll, useMotionValueEvent, useTransform, useVelocity, useSpring, useMotionValue } from 'framer-motion';
 import AIHeadhunter from "./components/Job/AIHeadhunter";
 import JobSeekerMenu from "./components/Job/JobSeekerMenu";
 import EmployerMenu from "./components/Employer/EmployerMenu";
+import InteractiveParticles from "./components/InteractiveParticles";
 
 // Tooltip removed for performance.
 // 3. Magnetic Physics Navigation Links
@@ -19,7 +18,12 @@ const springConfig = { type: "spring", stiffness: 150, damping: 15, mass: 0.1 };
 const MagneticLink = memo(function MagneticLink({ children, to, className, onClick }) {
   const ref = useRef(null);
   const rectRef = useRef(null);
-  const [position, setPosition] = useState({ x: 0, y: 0 });
+  
+  const mouseX = useMotionValue(0);
+  const mouseY = useMotionValue(0);
+  
+  const springX = useSpring(mouseX, springConfig);
+  const springY = useSpring(mouseY, springConfig);
 
   const handleMouseEnter = useCallback(() => {
     if (ref.current) {
@@ -36,13 +40,15 @@ const MagneticLink = memo(function MagneticLink({ children, to, className, onCli
     const { height, width, left, top } = rectRef.current;
     const middleX = clientX - (left + width / 2);
     const middleY = clientY - (top + height / 2);
-    setPosition({ x: middleX * 0.15, y: middleY * 0.15 });
-  }, []);
+    mouseX.set(middleX * 0.15);
+    mouseY.set(middleY * 0.15);
+  }, [mouseX, mouseY]);
 
   const reset = useCallback(() => {
-    setPosition({ x: 0, y: 0 });
+    mouseX.set(0);
+    mouseY.set(0);
     rectRef.current = null;
-  }, []);
+  }, [mouseX, mouseY]);
 
   if (onClick && !to) {
     return (
@@ -51,11 +57,9 @@ const MagneticLink = memo(function MagneticLink({ children, to, className, onCli
         onMouseEnter={handleMouseEnter}
         onMouseMove={handleMouse}
         onMouseLeave={reset}
-        animate={{ x: position.x, y: position.y }}
-        transition={springConfig}
+        style={{ x: springX, y: springY, willChange: 'transform' }}
         className={className}
         onClick={onClick}
-        style={{ willChange: 'transform' }}
       >
         {children}
       </motion.button>
@@ -68,9 +72,7 @@ const MagneticLink = memo(function MagneticLink({ children, to, className, onCli
       onMouseEnter={handleMouseEnter}
       onMouseMove={handleMouse}
       onMouseLeave={reset}
-      animate={{ x: position.x, y: position.y }}
-      transition={springConfig}
-      style={{ willChange: 'transform' }}
+      style={{ x: springX, y: springY, willChange: 'transform' }}
     >
       <Link to={to} className={className}>
         {children}
@@ -131,33 +133,37 @@ const Toast = memo(function Toast({ message, isVisible }) {
   );
 });
 
-// Extracted Nav Spotlight to prevent GlobalLayout from re-rendering
+// Extracted Nav Spotlight to prevent GlobalLayout from re-rendering (optimized using CSS Custom Properties)
 function NavSpotlight() {
   const navRef = useRef(null);
+  const spotlightRef = useRef(null);
   const rectRef = useRef(null);
-  const [navMousePos, setNavMousePos] = useState({ x: 0, y: 0, opacity: 0 });
-  const navRafRef = useRef(null);
 
   const handleNavMouseEnter = useCallback(() => {
     if (navRef.current) {
       rectRef.current = navRef.current.getBoundingClientRect();
     }
+    if (spotlightRef.current) {
+      spotlightRef.current.style.opacity = '1';
+    }
   }, []);
 
   const handleNavMouseMove = useCallback((e) => {
-    if (navRafRef.current) return;
-    navRafRef.current = requestAnimationFrame(() => {
-      if (!rectRef.current && navRef.current) {
-        rectRef.current = navRef.current.getBoundingClientRect();
-      }
-      if (!rectRef.current) { navRafRef.current = null; return; }
-      setNavMousePos({ x: e.clientX - rectRef.current.left, y: e.clientY - rectRef.current.top, opacity: 1 });
-      navRafRef.current = null;
-    });
+    if (!rectRef.current && navRef.current) {
+      rectRef.current = navRef.current.getBoundingClientRect();
+    }
+    if (rectRef.current && spotlightRef.current) {
+      const x = e.clientX - rectRef.current.left;
+      const y = e.clientY - rectRef.current.top;
+      spotlightRef.current.style.setProperty('--mouse-x', `${x}px`);
+      spotlightRef.current.style.setProperty('--mouse-y', `${y}px`);
+    }
   }, []);
 
   const handleNavMouseLeave = useCallback(() => {
-    setNavMousePos(prev => ({ ...prev, opacity: 0 }));
+    if (spotlightRef.current) {
+      spotlightRef.current.style.opacity = '0';
+    }
     rectRef.current = null;
   }, []);
 
@@ -170,37 +176,151 @@ function NavSpotlight() {
       ref={navRef}
     >
       <div 
-        className="pointer-events-none absolute -inset-px transition-opacity duration-300 z-0 rounded-[inherit]"
+        ref={spotlightRef}
+        className="pointer-events-none absolute -inset-px transition-opacity duration-300 z-0 rounded-[inherit] opacity-0"
         style={{
-          opacity: navMousePos.opacity,
-          background: `radial-gradient(150px circle at ${navMousePos.x}px ${navMousePos.y}px, rgba(37, 99, 235, 0.15), transparent 40%)`
+          background: `radial-gradient(150px circle at var(--mouse-x, 0px) var(--mouse-y, 0px), rgba(37, 99, 235, 0.15), transparent 40%)`
         }}
       />
     </div>
   );
 }
 
-function Preloader({ onComplete, mode, particlesInit }) {
-  const preloaderParticlesOptions = useMemo(() => ({
-    background: { color: { value: "transparent" } },
-    fpsLimit: 60,
-    particles: {
-      color: { value: mode === 'light' ? "#3b82f6" : "#38bdf8" }, // More vibrant cyan/blue
-      links: {
-        color: mode === 'light' ? "#3b82f6" : "#38bdf8",
-        distance: 150,
-        enable: true,
-        opacity: 0.8, // Much higher opacity
-        width: 2.5, // Thicker lines
-      },
-      move: { enable: true, speed: 4, outModes: { default: "bounce" } }, // Faster animation
-      number: { density: { enable: true, area: 800 }, value: 120 }, // Much denser network
-      opacity: { value: 1 }, // Brighter particles
-      size: { value: { min: 2, max: 5 } }, // Bigger particles
-    },
-    detectRetina: true,
-  }), [mode]);
+const GlobalNavbar = memo(function GlobalNavbar({ mode, toggleTheme, isNavExpanded, setIsNavExpanded }) {
+  const { scrollY } = useScroll();
+  const [isScrolled, setIsScrolled] = useState(false);
 
+  useMotionValueEvent(scrollY, "change", (latest) => {
+    setIsScrolled(latest > 50);
+  });
+
+  return (
+    <div className="fixed top-0 left-0 right-0 z-[110] flex justify-center w-full pointer-events-none">
+      <motion.nav
+        onClick={() => setIsNavExpanded(!isNavExpanded)}
+        initial={{ y: 0, opacity: 0 }}
+        animate={{ 
+          y: 0, 
+          opacity: 1,
+          width: isScrolled && !isNavExpanded ? '90%' : '100%',
+          marginTop: isScrolled && !isNavExpanded ? '1rem' : '0',
+          borderRadius: isScrolled && !isNavExpanded ? '9999px' : '0px',
+        }}
+        transition={{ duration: 0.4, ease: "easeOut" }}
+        style={{ 
+          backdropFilter: "blur(20px)", 
+          borderColor: isScrolled ? "rgba(59,130,246,0.3)" : "rgba(255,255,255,0.1)",
+          WebkitBackdropFilter: "blur(20px)",
+          willChange: 'transform, width, border-radius'
+        }}
+        className={`pointer-events-auto cursor-pointer shadow-lg transition-all duration-500 overflow-hidden relative ${mode === 'light' ? 'bg-white/80 border-slate-200/60 shadow-[0_4px_30px_rgba(59,130,246,0.08)]' : 'bg-slate-900/70'} backdrop-blur-2xl ${isScrolled && !isNavExpanded ? 'px-4 md:px-8 py-2 md:py-3 shadow-primary-500/10 border-b border-t border-x' : 'px-4 md:px-6 py-3 md:py-4 border-b border-b-transparent shadow-transparent'}`}
+      >
+        <NavSpotlight />
+        <div className="relative z-10 flex justify-between items-center w-full pointer-events-none">
+          <Link to="/" className="flex items-center space-x-2 md:space-x-3 cursor-pointer scale-90 md:scale-100 origin-left pointer-events-auto" data-tooltip="Go to Homepage" onClick={(e) => e.stopPropagation()}>
+            <div className="w-8 h-8 md:w-10 md:h-10 bg-primary-600 rounded-xl md:rounded-2xl flex items-center justify-center text-white shadow-lg shadow-primary-600/30">
+              <FaBriefcase className="text-sm md:text-xl" />
+            </div>
+            <span className="text-xl md:text-2xl font-bold text-slate-800 dark:text-white tracking-tight">
+              JobPortal<span className="text-primary-600 dark:text-primary-400">.</span>
+            </span>
+          </Link>
+        
+        <div className="flex items-center space-x-3 md:space-x-8 scale-90 md:scale-100 origin-right pointer-events-auto" onClick={(e) => e.stopPropagation()}>
+          <MagneticLink 
+            onClick={toggleTheme} 
+            className="p-2 text-slate-500 hover:text-primary-600 dark:text-slate-400 dark:hover:text-primary-400 transition-colors rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <AnimatePresence mode="wait">
+              {mode === 'dark' ? (
+                <motion.div key="sun" initial={{ rotate: -90, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} exit={{ rotate: 90, opacity: 0 }} transition={{ duration: 0.2 }}>
+                  <FiSun size={24} />
+                </motion.div>
+              ) : (
+                <motion.div key="moon" initial={{ rotate: 90, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} exit={{ rotate: -90, opacity: 0 }} transition={{ duration: 0.2 }}>
+                  <FiMoon size={24} />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </MagneticLink>
+          <MagneticLink to="/" className="hidden md:block font-bold text-slate-600 hover:text-primary-600 dark:text-slate-300 dark:hover:text-white transition-colors">
+            Home
+          </MagneticLink>
+          <MagneticLink to="/j" className="hidden md:block font-bold text-slate-600 hover:text-primary-600 dark:text-slate-300 dark:hover:text-white transition-colors">
+            Seeker Login
+          </MagneticLink>
+          <MagneticLink to="/e" className="hidden md:block font-bold text-slate-600 hover:text-primary-600 dark:text-slate-300 dark:hover:text-white transition-colors">
+            Employer Login
+          </MagneticLink>
+          <MagneticLink to="/adl">
+            <button className="premium-button-primary scale-90">
+              Admin
+            </button>
+          </MagneticLink>
+        </div>
+        </div>
+
+        {/* Mega Menu Expandable Section */}
+        <AnimatePresence>
+          {isNavExpanded && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.4, ease: "easeInOut" }}
+              className="w-full overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="pt-4 md:pt-8 pb-4 border-t border-slate-200/40 dark:border-white/10 mt-3 md:mt-6 grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-8 px-2 md:px-4 cursor-default max-w-7xl mx-auto relative z-20">
+                
+                {/* Hero & Intro */}
+                <div>
+                  <h3 className="text-primary-600 dark:text-primary-400 font-bold mb-3 md:mb-5 uppercase tracking-widest text-[10px] md:text-xs">Introduction</h3>
+                  <ul className="space-y-2 md:space-y-4">
+                    <li><a href="/#hero" onClick={() => setIsNavExpanded(false)} className="text-xs md:text-sm text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 transition-colors font-medium">Hero Area</a></li>
+                    <li><a href="/#brands" onClick={() => setIsNavExpanded(false)} className="text-xs md:text-sm text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 transition-colors font-medium">Trusted Brands</a></li>
+                  </ul>
+                </div>
+
+                {/* Features */}
+                <div>
+                  <h3 className="text-primary-600 dark:text-primary-400 font-bold mb-3 md:mb-5 uppercase tracking-widest text-[10px] md:text-xs">Features</h3>
+                  <ul className="space-y-2 md:space-y-4">
+                    <li><a href="/#features" onClick={() => setIsNavExpanded(false)} className="text-xs md:text-sm text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 transition-colors font-medium">Premium Job Matching</a></li>
+                    <li><a href="/#features" onClick={() => setIsNavExpanded(false)} className="text-xs md:text-sm text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 transition-colors font-medium">Smart Applicant Tracking</a></li>
+                    <li><a href="/#features" onClick={() => setIsNavExpanded(false)} className="text-xs md:text-sm text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 transition-colors font-medium">Executive Dashboard</a></li>
+                  </ul>
+                </div>
+
+                {/* Pathways */}
+                <div>
+                  <h3 className="text-primary-600 dark:text-primary-400 font-bold mb-3 md:mb-5 uppercase tracking-widest text-[10px] md:text-xs">Get Started</h3>
+                  <ul className="space-y-2 md:space-y-4">
+                    <li><a href="/#pathway" onClick={() => setIsNavExpanded(false)} className="text-xs md:text-sm text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 transition-colors font-medium">Choose Your Path</a></li>
+                    <li><Link to="/j" onClick={() => setIsNavExpanded(false)} className="text-xs md:text-sm text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 transition-colors font-medium">Job Seeker Login</Link></li>
+                    <li><Link to="/e" onClick={() => setIsNavExpanded(false)} className="text-xs md:text-sm text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 transition-colors font-medium">Employer Login</Link></li>
+                  </ul>
+                </div>
+
+                {/* Quick Action */}
+                <div>
+                  <h3 className="text-primary-600 dark:text-primary-400 font-bold mb-3 md:mb-5 uppercase tracking-widest text-[10px] md:text-xs">Admin</h3>
+                  <div className="p-3 md:p-5 rounded-xl md:rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
+                    <p className="text-[10px] md:text-sm text-slate-700 dark:text-slate-300 mb-2 md:mb-4 leading-relaxed">Authorized personnel only.</p>
+                    <Link to="/adl" onClick={() => setIsNavExpanded(false)} className="inline-block text-[10px] md:text-sm font-bold text-white bg-slate-900 dark:bg-white dark:text-black py-1.5 md:py-2 px-3 md:px-4 rounded-lg hover:scale-105 transition-transform">Command Center &rarr;</Link>
+                  </div>
+                </div>
+
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.nav>
+    </div>
+  );
+});
+
+function Preloader({ onComplete, mode }) {
   return (
     <motion.div
       initial={{ opacity: 1 }}
@@ -209,31 +329,20 @@ function Preloader({ onComplete, mode, particlesInit }) {
       onAnimationComplete={onComplete}
       className={`fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden ${mode === 'dark' ? 'bg-[#0a0a0a]' : 'bg-slate-50'}`}
     >
-      {/* Network Particles appearing slowly from center */}
-      <motion.div 
-        initial={{ scale: 0, opacity: 0, rotate: -45 }} 
-        animate={{ scale: 1.5, opacity: 1, rotate: 0 }} 
-        transition={{ duration: 2.5, type: "spring", bounce: 0.3 }}
-        className="absolute inset-0 z-0 flex items-center justify-center pointer-events-none"
-      >
-        <div className="w-[100vw] h-[100vh] [mask-image:radial-gradient(circle_at_center,black_0%,transparent_90%)]">
-          <Particles id="preloader-particles" init={particlesInit} options={preloaderParticlesOptions} className="w-full h-full" />
+      <div className="relative z-10 flex flex-col items-center">
+        <div className="relative w-28 h-28 mb-6 flex items-center justify-center">
+          {/* Holographic Glowing Rings */}
+          <div className="absolute inset-0 rounded-full border-4 border-t-primary-500 border-r-transparent border-b-transparent border-l-transparent animate-spin-custom" />
+          <div className="absolute inset-2 rounded-full border-2 border-dashed border-primary-500/30 animate-spin-reverse-custom" />
+          
+          <div className="w-16 h-16 bg-primary-600 rounded-2xl flex items-center justify-center text-white shadow-[0_0_40px_rgba(37,99,235,0.6)]">
+            <FaBriefcase size={28} className="animate-pulse" />
+          </div>
         </div>
-      </motion.div>
-
-      <motion.div
-        initial={{ scale: 0.8, opacity: 0, y: 20 }}
-        animate={{ scale: 1, opacity: 1, y: 0 }}
-        transition={{ duration: 0.8, ease: "easeOut", delay: 0.8 }}
-        className="flex items-center space-x-4 relative z-10"
-      >
-        <div className="w-16 h-16 bg-primary-600 rounded-3xl flex items-center justify-center text-white shadow-[0_0_40px_rgba(37,99,235,0.6)]">
-          <FaBriefcase size={32} />
-        </div>
-        <span className={`text-5xl font-bold tracking-tight drop-shadow-lg ${mode === 'dark' ? 'text-white' : 'text-slate-900'}`}>
+        <span className={`text-4xl font-bold tracking-tight drop-shadow-lg ${mode === 'dark' ? 'text-white' : 'text-slate-900'}`}>
           JobPortal<span className="text-primary-600 dark:text-primary-400 drop-shadow-[0_0_15px_rgba(59,130,246,0.6)]">.</span>
         </span>
-      </motion.div>
+      </div>
     </motion.div>
   );
 }
@@ -247,15 +356,8 @@ export default function GlobalLayout({ children }) {
   });
   const location = useLocation();
 
-  const { scrollY, scrollYProgress } = useScroll();
-  const [isScrolled, setIsScrolled] = useState(false);
-
   // Dynamic Background Theming based on scroll
   const currentBg = mode === 'dark' ? "#0f172a" : "#f0f4f8";
-
-  useMotionValueEvent(scrollY, "change", (latest) => {
-    setIsScrolled(latest > 50);
-  });
 
   useEffect(() => {
     const html = document.documentElement;
@@ -280,52 +382,11 @@ export default function GlobalLayout({ children }) {
   };
   const theme = getTheme(mode);
 
-  const particlesInit = useCallback(async engine => {
-    await loadSlim(engine);
-  }, []);
-
-  const particlesOptions = useMemo(() => ({
-    background: { color: { value: "transparent" } },
-    fpsLimit: 60,
-    particles: {
-      color: { value: mode === 'light' ? "#2563eb" : "#38bdf8" },
-      links: {
-        color: mode === 'light' ? "#2563eb" : "#38bdf8",
-        distance: 150,
-        enable: true,
-        opacity: mode === 'light' ? 0.4 : 0.3,
-        width: 2,
-      },
-      move: {
-        enable: true,
-        outModes: { default: "bounce" },
-        random: false,
-        speed: 1,
-        straight: false,
-      },
-      number: { density: { enable: true, area: 800 }, value: 60 },
-      opacity: { value: mode === 'light' ? 0.6 : 0.5 },
-      shape: { type: "circle" },
-      size: { value: { min: 2, max: 4 } },
-    },
-    interactivity: {
-      detectsOn: "window",
-      events: {
-        onHover: { enable: true, mode: "grab" },
-        resize: true,
-      },
-      modes: {
-        grab: { distance: 200, links: { opacity: 0.8 } },
-      },
-    },
-    detectRetina: true,
-  }), [mode]);
-
-  // Premium "Scale & Slide" Fluid Transition
+  // Premium "Scale & Slide" Fluid Transition (Optimized: Removed heavy blur filter)
   const pageVariants = {
-    initial: { opacity: 0, y: 100, filter: "blur(20px)", scale: 0.95 },
-    animate: { opacity: 1, y: 0, filter: "blur(0px)", scale: 1, transition: { type: "spring", stiffness: 120, damping: 20, mass: 0.8 } },
-    exit: { opacity: 0, y: -50, filter: "blur(20px)", scale: 0.95, transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1] } }
+    initial: { opacity: 0, y: 40, scale: 0.98 },
+    animate: { opacity: 1, y: 0, scale: 1, transition: { type: "spring", stiffness: 150, damping: 22, mass: 0.8 } },
+    exit: { opacity: 0, y: -30, scale: 0.98, transition: { duration: 0.3, ease: "easeInOut" } }
   };
 
   const [toastMsg, setToastMsg] = useState('');
@@ -343,7 +404,7 @@ export default function GlobalLayout({ children }) {
       
       <AnimatePresence>
         {loading && (
-          <Preloader onComplete={() => setLoading(false)} mode={mode} particlesInit={particlesInit} />
+          <Preloader onComplete={() => setLoading(false)} mode={mode} />
         )}
       </AnimatePresence>
       
@@ -361,193 +422,66 @@ export default function GlobalLayout({ children }) {
         <ScrollProgress />
         <Toast message={toastMsg} isVisible={!!toastMsg} />
         
-        {/* 1. Cinematic Film Grain Overlay (Removed for Performance) */}
-
-        {/* Light Mode Ambient Gradient Orbs */}
+        {/* Interactive Background Particles */}
+        <InteractiveParticles mode={mode} />
+ 
+        {/* Light Mode Ambient Gradient Orbs - Optimized using hardware-accelerated CSS keyframe animations */}
         {mode === 'light' && (
           <div className="fixed inset-0 z-[1] pointer-events-none overflow-hidden">
-            <motion.div
-              animate={{ x: [0, 40, 0], y: [0, -30, 0] }}
-              transition={{ duration: 20, repeat: Infinity, ease: "easeInOut" }}
-              className="absolute -top-[20%] -left-[10%] w-[60%] h-[60%] rounded-full bg-gradient-to-br from-blue-400/[0.07] via-sky-300/[0.05] to-transparent blur-[100px]"
+            <div
+              className="absolute -top-[20%] -left-[10%] w-[60%] h-[60%] rounded-full bg-[radial-gradient(circle_at_center,rgba(96,165,250,0.08)_0%,rgba(125,211,252,0.05)_50%,transparent_70%)] animate-float-orb-1 will-change-transform transform-gpu"
             />
-            <motion.div
-              animate={{ x: [0, -30, 0], y: [0, 40, 0] }}
-              transition={{ duration: 25, repeat: Infinity, ease: "easeInOut" }}
-              className="absolute -bottom-[10%] -right-[10%] w-[50%] h-[50%] rounded-full bg-gradient-to-tl from-violet-400/[0.06] via-indigo-300/[0.04] to-transparent blur-[100px]"
+            <div
+              className="absolute -bottom-[10%] -right-[10%] w-[50%] h-[50%] rounded-full bg-[radial-gradient(circle_at_center,rgba(167,139,250,0.07)_0%,rgba(129,140,248,0.04)_50%,transparent_70%)] animate-float-orb-2 will-change-transform transform-gpu"
             />
-            <motion.div
-              animate={{ scale: [1, 1.1, 1] }}
-              transition={{ duration: 15, repeat: Infinity, ease: "easeInOut" }}
-              className="absolute top-[30%] left-[40%] w-[30%] h-[30%] rounded-full bg-gradient-to-r from-cyan-300/[0.04] to-blue-400/[0.03] blur-[80px]"
+            <div
+              className="absolute top-[30%] left-[40%] w-[30%] h-[30%] rounded-full bg-[radial-gradient(circle_at_center,rgba(103,232,249,0.05)_0%,rgba(96,165,250,0.03)_60%,transparent_70%)] animate-float-orb-3 will-change-transform transform-gpu"
             />
             {/* Subtle dot-grid pattern */}
             <div className="absolute inset-0 light-dot-grid opacity-40" />
           </div>
         )}
-
+ 
         <motion.div 
           style={{ backgroundColor: currentBg }} 
           className="relative z-20 min-h-screen flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.5)]"
         >
-          {/* Dark Mode Ambient Blue Overlay */}
+          {/* Dark Mode Ambient Blue Overlay - Optimized using hardware-accelerated CSS keyframe animations */}
           {mode === 'dark' && location.pathname !== '/' && (
             <div className="fixed inset-0 z-[0] pointer-events-none overflow-hidden mix-blend-screen">
               <div className="absolute inset-0 bg-blue-900/20 mix-blend-color" />
-              <motion.div
-                animate={{ x: [0, 50, 0], y: [0, -40, 0] }}
-                transition={{ duration: 25, repeat: Infinity, ease: "easeInOut" }}
-                className="absolute -top-[20%] -right-[10%] w-[70%] h-[70%] rounded-full bg-gradient-to-bl from-blue-500/[0.12] via-indigo-500/[0.08] to-transparent blur-[120px]"
+              <div
+                className="absolute -top-[20%] -right-[10%] w-[70%] h-[70%] rounded-full bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.12)_0%,rgba(99,102,241,0.08)_50%,transparent_70%)] animate-float-orb-1 will-change-transform transform-gpu"
               />
-              <motion.div
-                animate={{ x: [0, -40, 0], y: [0, 50, 0] }}
-                transition={{ duration: 20, repeat: Infinity, ease: "easeInOut" }}
-                className="absolute -bottom-[20%] -left-[10%] w-[70%] h-[70%] rounded-full bg-gradient-to-tr from-cyan-500/[0.12] via-blue-600/[0.08] to-transparent blur-[120px]"
+              <div
+                className="absolute -bottom-[20%] -left-[10%] w-[70%] h-[70%] rounded-full bg-[radial-gradient(circle_at_center,rgba(6,182,212,0.12)_0%,rgba(37,99,235,0.08)_50%,transparent_70%)] animate-float-orb-2 will-change-transform transform-gpu"
               />
             </div>
           )}
-          {/* Global Particles */}
-          <Particles id="tsparticles" init={particlesInit} options={particlesOptions} className="fixed inset-0 z-[-1] pointer-events-none" style={{ willChange: 'transform' }} />
 
-        {/* Global Navbar */}
-        <div className="fixed top-0 left-0 right-0 z-[110] flex justify-center w-full pointer-events-none">
-          <motion.nav
-            onClick={() => setIsNavExpanded(!isNavExpanded)}
-            initial={{ y: 0, opacity: 0 }}
-            animate={{ 
-              y: 0, 
-              opacity: 1,
-              width: isScrolled && !isNavExpanded ? '90%' : '100%',
-              marginTop: isScrolled && !isNavExpanded ? '1rem' : '0',
-              borderRadius: isScrolled && !isNavExpanded ? '9999px' : '0px',
-            }}
-            transition={{ duration: 0.4, ease: "easeOut" }}
-            style={{ 
-              backdropFilter: "blur(20px)", 
-              borderColor: isScrolled ? "rgba(59,130,246,0.3)" : "rgba(255,255,255,0.1)",
-              WebkitBackdropFilter: "blur(20px)",
-              willChange: 'transform, width, border-radius'
-            }}
-            className={`pointer-events-auto cursor-pointer shadow-lg transition-all duration-500 overflow-hidden relative ${mode === 'light' ? 'bg-white/80 border-slate-200/60 shadow-[0_4px_30px_rgba(59,130,246,0.08)]' : 'bg-slate-900/70'} backdrop-blur-2xl ${isScrolled && !isNavExpanded ? 'px-4 md:px-8 py-2 md:py-3 shadow-primary-500/10 border-b border-t border-x' : 'px-4 md:px-6 py-3 md:py-4 border-b border-b-transparent shadow-transparent'}`}
-          >
-            <NavSpotlight />
-            <div className="relative z-10 flex justify-between items-center w-full pointer-events-none">
-              <Link to="/" className="flex items-center space-x-2 md:space-x-3 cursor-pointer scale-90 md:scale-100 origin-left pointer-events-auto" data-tooltip="Go to Homepage" onClick={(e) => e.stopPropagation()}>
-                <div className="w-8 h-8 md:w-10 md:h-10 bg-primary-600 rounded-xl md:rounded-2xl flex items-center justify-center text-white shadow-lg shadow-primary-600/30">
-                  <FaBriefcase className="text-sm md:text-xl" />
-                </div>
-                <span className="text-xl md:text-2xl font-bold text-slate-800 dark:text-white tracking-tight">
-                  JobPortal<span className="text-primary-600 dark:text-primary-400">.</span>
-                </span>
-              </Link>
-            
-            <div className="flex items-center space-x-3 md:space-x-8 scale-90 md:scale-100 origin-right pointer-events-auto" onClick={(e) => e.stopPropagation()}>
-              <MagneticLink 
-                onClick={toggleTheme} 
-                className="p-2 text-slate-500 hover:text-primary-600 dark:text-slate-400 dark:hover:text-primary-400 transition-colors rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"
+          {/* Global Navbar */}
+          <GlobalNavbar 
+            mode={mode} 
+            toggleTheme={toggleTheme} 
+            isNavExpanded={isNavExpanded} 
+            setIsNavExpanded={setIsNavExpanded} 
+          />
+
+          {/* Main Content with Route Transitions */}
+          <main className="flex-grow relative z-10 origin-center min-h-[75vh]">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={location.pathname}
+                variants={pageVariants}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                className="w-full h-full"
               >
-                <AnimatePresence mode="wait">
-                  {mode === 'dark' ? (
-                    <motion.div key="sun" initial={{ rotate: -90, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} exit={{ rotate: 90, opacity: 0 }} transition={{ duration: 0.2 }}>
-                      <FiSun size={24} />
-                    </motion.div>
-                  ) : (
-                    <motion.div key="moon" initial={{ rotate: 90, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} exit={{ rotate: -90, opacity: 0 }} transition={{ duration: 0.2 }}>
-                      <FiMoon size={24} />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </MagneticLink>
-              <MagneticLink to="/" className="hidden md:block font-bold text-slate-600 hover:text-primary-600 dark:text-slate-300 dark:hover:text-white transition-colors">
-                Home
-              </MagneticLink>
-              <MagneticLink to="/j" className="hidden md:block font-bold text-slate-600 hover:text-primary-600 dark:text-slate-300 dark:hover:text-white transition-colors">
-                Seeker Login
-              </MagneticLink>
-              <MagneticLink to="/e" className="hidden md:block font-bold text-slate-600 hover:text-primary-600 dark:text-slate-300 dark:hover:text-white transition-colors">
-                Employer Login
-              </MagneticLink>
-              <MagneticLink to="/adl">
-                <button className="premium-button-primary scale-90">
-                  Admin
-                </button>
-              </MagneticLink>
-            </div>
-            </div>
-
-            {/* Mega Menu Expandable Section */}
-            <AnimatePresence>
-              {isNavExpanded && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: 'auto', opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.4, ease: "easeInOut" }}
-                  className="w-full overflow-hidden"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div className="pt-4 md:pt-8 pb-4 border-t border-slate-200/40 dark:border-white/10 mt-3 md:mt-6 grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-8 px-2 md:px-4 cursor-default max-w-7xl mx-auto relative z-20">
-                    
-                    {/* Hero & Intro */}
-                    <div>
-                      <h3 className="text-primary-600 dark:text-primary-400 font-bold mb-3 md:mb-5 uppercase tracking-widest text-[10px] md:text-xs">Introduction</h3>
-                      <ul className="space-y-2 md:space-y-4">
-                        <li><a href="/#hero" onClick={() => setIsNavExpanded(false)} className="text-xs md:text-sm text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 transition-colors font-medium">Hero Area</a></li>
-                        <li><a href="/#brands" onClick={() => setIsNavExpanded(false)} className="text-xs md:text-sm text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 transition-colors font-medium">Trusted Brands</a></li>
-                      </ul>
-                    </div>
-
-                    {/* Features */}
-                    <div>
-                      <h3 className="text-primary-600 dark:text-primary-400 font-bold mb-3 md:mb-5 uppercase tracking-widest text-[10px] md:text-xs">Features</h3>
-                      <ul className="space-y-2 md:space-y-4">
-                        <li><a href="/#features" onClick={() => setIsNavExpanded(false)} className="text-xs md:text-sm text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 transition-colors font-medium">Premium Job Matching</a></li>
-                        <li><a href="/#features" onClick={() => setIsNavExpanded(false)} className="text-xs md:text-sm text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 transition-colors font-medium">Smart Applicant Tracking</a></li>
-                        <li><a href="/#features" onClick={() => setIsNavExpanded(false)} className="text-xs md:text-sm text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 transition-colors font-medium">Executive Dashboard</a></li>
-                      </ul>
-                    </div>
-
-                    {/* Pathways */}
-                    <div>
-                      <h3 className="text-primary-600 dark:text-primary-400 font-bold mb-3 md:mb-5 uppercase tracking-widest text-[10px] md:text-xs">Get Started</h3>
-                      <ul className="space-y-2 md:space-y-4">
-                        <li><a href="/#pathway" onClick={() => setIsNavExpanded(false)} className="text-xs md:text-sm text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 transition-colors font-medium">Choose Your Path</a></li>
-                        <li><Link to="/j" onClick={() => setIsNavExpanded(false)} className="text-xs md:text-sm text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 transition-colors font-medium">Job Seeker Login</Link></li>
-                        <li><Link to="/e" onClick={() => setIsNavExpanded(false)} className="text-xs md:text-sm text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 transition-colors font-medium">Employer Login</Link></li>
-                      </ul>
-                    </div>
-
-                    {/* Quick Action */}
-                    <div>
-                      <h3 className="text-primary-600 dark:text-primary-400 font-bold mb-3 md:mb-5 uppercase tracking-widest text-[10px] md:text-xs">Admin</h3>
-                      <div className="p-3 md:p-5 rounded-xl md:rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
-                        <p className="text-[10px] md:text-sm text-slate-700 dark:text-slate-300 mb-2 md:mb-4 leading-relaxed">Authorized personnel only.</p>
-                        <Link to="/adl" onClick={() => setIsNavExpanded(false)} className="inline-block text-[10px] md:text-sm font-bold text-white bg-slate-900 dark:bg-white dark:text-black py-1.5 md:py-2 px-3 md:px-4 rounded-lg hover:scale-105 transition-transform">Command Center &rarr;</Link>
-                      </div>
-                    </div>
-
-                  </div>
-                </motion.div>
-              )}
+                {children}
+              </motion.div>
             </AnimatePresence>
-          </motion.nav>
-        </div>
-
-        {/* Main Content with Route Transitions */}
-        <main className="flex-grow relative z-10 origin-center min-h-[75vh]">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={location.pathname}
-              variants={pageVariants}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-              className="w-full h-full"
-            >
-              {children}
-            </motion.div>
-          </AnimatePresence>
-        </main>
+          </main>
 
         </motion.div>
 
