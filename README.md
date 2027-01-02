@@ -1,11 +1,11 @@
 <div align="center">
   <a href="#">
-    <img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&height=250&section=header&text=AI%20Powered%20Job%20Portal&fontSize=70&animation=twinkling&fontAlignY=35&desc=The%20Next-Gen%20Recruitment%20Platform&descAlignY=55&descAlign=50" />
+    <img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&height=250&section=header&text=Joblerix&fontSize=70&animation=twinkling&fontAlignY=35&desc=The%20Next-Gen%20Recruitment%20Platform&descAlignY=55&descAlign=50" />
   </a>
 </div>
 
 <h1 align="center">
-  <img src="https://readme-typing-svg.herokuapp.com?font=Fira+Code&weight=700&size=30&duration=4000&pause=1000&color=3B82F6&center=true&vCenter=true&width=800&lines=ElevateHire:+The+Ultimate+AI+Job+Portal;Revolutionizing+Hiring+with+Groq+AI;Real-Time+Updates+via+WebSockets;Smart+Semantic+Candidate+Matching" alt="Animated Subtitle" />
+  <img src="https://readme-typing-svg.herokuapp.com?font=Fira+Code&weight=700&size=30&duration=4000&pause=1000&color=3B82F6&center=true&vCenter=true&width=800&lines=Joblerix:+The+Ultimate+AI+Job+Portal;Revolutionizing+Hiring+with+Groq+AI;Real-Time+Updates+via+WebSockets;Smart+Semantic+Candidate+Matching" alt="Animated Subtitle" />
 </h1>
 
 <div align="center">
@@ -22,7 +22,7 @@
 <br/>
 
 <div align="center">
-  <p><b>ElevateHire</b> is a premium, full-stack recruitment platform designed to bridge the gap between world-class talent and top-tier companies. By leveraging cutting-edge Large Language Models (LLMs) via the Groq SDK, WebSockets for real-time reactivity, and a meticulously crafted glassmorphic user interface, ElevateHire completely redefines the modern job hunt.</p>
+  <p><b>Joblerix</b> is a premium, full-stack recruitment platform designed to bridge the gap between world-class talent and top-tier companies. By leveraging cutting-edge Large Language Models (LLMs) via the Groq SDK, WebSockets for real-time reactivity, and a meticulously crafted glassmorphic user interface, Joblerix completely redefines the modern job hunt.</p>
 </div>
 
 <div align="center">

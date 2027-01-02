@@ -35,7 +35,7 @@ export default function AdminLogin() {
       <form onSubmit={handleSubmit} className="space-y-5">
         <div>
           <h1 className="text-4xl">Admin sign in</h1>
-          <p className="mt-2 text-soft">For JobPortal administrators only.</p>
+          <p className="mt-2 text-soft">For Joblerix administrators only.</p>
         </div>
         <ErrorNote>{error}</ErrorNote>
         <Field label="Email" type="email" autoComplete="username" required {...bind('email')} />

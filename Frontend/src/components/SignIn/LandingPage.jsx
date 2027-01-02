@@ -6,6 +6,7 @@ import JobBoard from '../Landing/JobBoard';
 import StatusStory from '../Landing/StatusStory';
 import Toolbox from '../Landing/Toolbox';
 import Words from '../Landing/Words';
+import Logo from '../Logo';
 
 function JobSearch() {
   const navigate = useNavigate();
@@ -171,6 +172,7 @@ export default function LandingPage() {
       <section className="overflow-hidden bg-mark text-on-mark">
         <div className="checker" aria-hidden="true" />
         <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:py-28">
+          <Logo className="logo-ink mb-10 size-24 sm:size-32" />
           <h2 data-reveal="words" className="text-[clamp(3.1rem,9.2vw,7.6rem)] font-bold leading-[0.95] tracking-[-0.025em]"><Words>Your next job is on the board.</Words></h2>
           <div data-reveal className="mt-9 flex flex-wrap gap-3">
             <Link to="/j" className="btn min-h-14 bg-[#16181a] px-7 text-lg text-white hover:bg-[#2c3033]">Create your profile</Link>

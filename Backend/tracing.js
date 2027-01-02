@@ -9,7 +9,7 @@ if (process.env.OTEL_EXPORTER_OTLP_ENDPOINT) {
   const { ExpressInstrumentation } = require("@opentelemetry/instrumentation-express");
   const { MongoDBInstrumentation } = require("@opentelemetry/instrumentation-mongodb");
   const sdk = new NodeSDK({
-    serviceName: process.env.OTEL_SERVICE_NAME || "jobportal-api",
+    serviceName: process.env.OTEL_SERVICE_NAME || "joblerix-api",
     traceExporter: new OTLPTraceExporter(),
     instrumentations: [new HttpInstrumentation(), new ExpressInstrumentation(), new MongoDBInstrumentation()],
   });

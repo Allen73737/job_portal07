@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FiArrowLeft, FiEye, FiEyeOff, FiLoader, FiSend, FiX } from 'react-icons/fi';
+import Logo from './Logo';
 
 export const Spinner = () => <FiLoader className="animate-spin" aria-hidden="true" />;
 
@@ -120,7 +121,7 @@ export function Confirm({ open, onClose, title, action, tone = 'btn-danger', onC
 }
 
 export const Working = ({ children }) => (
-  <p role="status" className="flex items-center justify-center gap-3 py-12 text-soft"><Spinner /> {children}</p>
+  <p role="status" className="flex items-center justify-center gap-3 py-12 text-soft"><Logo busy className="size-8" /> {children}</p>
 );
 
 export function Empty({ title, children, action }) {
@@ -198,7 +199,7 @@ export function Chat({ messages, busy, onSend, placeholder, empty, closed, maxLe
           </div>
         ))}
         {!messages.length && empty && <p className="py-10 text-center text-soft">{empty}</p>}
-        {busy && messages.at(-1)?.role !== 'assistant' && <p className="flex items-center gap-2 text-sm text-soft"><Spinner /> Writing a reply</p>}
+        {busy && messages.at(-1)?.role !== 'assistant' && <p className="flex items-center gap-2 text-sm text-soft"><Logo busy className="size-5" /> Writing a reply</p>}
       </div>
       {closed ? <p className="border-t border-line p-4 text-center text-soft">{closed}</p> : <form onSubmit={submit} className="flex gap-2 border-t border-line p-3">
         <input className="input" value={input} onChange={(e) => setInput(e.target.value)} placeholder={placeholder} aria-label={placeholder} maxLength={maxLength} />

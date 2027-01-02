@@ -47,7 +47,7 @@ export default function Employer() {
         <div>
           <h1 className="text-4xl">{isSignUp ? 'Create an employer account' : 'Employer sign in'}</h1>
           <p className="mt-2 text-soft">
-            {isSignUp ? 'Already registered? ' : 'New to JobPortal? '}
+            {isSignUp ? 'Already registered? ' : 'New to Joblerix? '}
             <button type="button" onClick={toggleMode} className="link">{isSignUp ? 'Sign in' : 'Create an account'}</button>
           </p>
         </div>

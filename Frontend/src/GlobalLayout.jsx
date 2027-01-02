@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { FiBarChart2, FiBookmark, FiBriefcase, FiCalendar, FiFileText, FiGrid, FiLogOut, FiMail, FiMoon, FiPlusCircle, FiSearch, FiSend, FiSun, FiUser, FiUsers } from 'react-icons/fi';
+import { FiBarChart2, FiBookmark, FiCalendar, FiFileText, FiGrid, FiLogOut, FiMail, FiMoon, FiPlusCircle, FiSearch, FiSend, FiSun, FiUser, FiUsers } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import AIHeadhunter from './components/Job/AIHeadhunter';
+import Logo from './components/Logo';
 import { useScrollReveal } from './motion';
 import Notifications, { Badge } from './components/Notifications';
 import { useLiveEvent, useLiveSession } from './live';
@@ -90,9 +91,9 @@ export default function GlobalLayout({ children }) {
       <header className="site-header sticky top-0 z-30 border-b border-line bg-paper">
         <span aria-hidden="true" className="read-bar absolute inset-x-0 -bottom-px h-0.5 bg-mark" />
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:px-6">
-          <Link to="/" className="mr-auto flex items-center gap-2.5 font-display text-xl font-bold" aria-label="JobPortal home">
-            <span className="grid size-9 place-items-center rounded-lg bg-mark text-on-mark"><FiBriefcase aria-hidden="true" /></span>
-            <span className={role === 'visitor' ? 'max-[419px]:hidden' : 'max-sm:hidden'}>JobPortal</span>
+          <Link to="/" className="mr-auto flex items-center gap-2.5 font-display text-xl font-bold" aria-label="Joblerix home">
+            <Logo key={pathname} />
+            <span className={role === 'visitor' ? 'max-[419px]:hidden' : 'max-sm:hidden'}>Joblerix</span>
           </Link>
 
           <nav aria-label="Main" className={`h-full items-center gap-1 ${signedIn ? 'hidden lg:flex' : 'flex'}`}>
@@ -121,7 +122,7 @@ export default function GlobalLayout({ children }) {
 
       <footer className={`border-t border-line text-sm text-soft ${signedIn ? 'max-lg:pb-20' : ''}`}>
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-3 px-4 py-6 sm:px-6">
-          <p>&copy; {new Date().getFullYear()} JobPortal</p>
+          <p className="flex items-center gap-2.5"><Logo className="size-7" /> &copy; {new Date().getFullYear()} Joblerix</p>
           <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2">
             {[['/all-jobs', 'Find jobs'], ['/j', 'Job seekers'], ['/e', 'Employers'], ['/adl', 'Admin']].map(([to, label]) => (
               <Link key={to} to={to} className="py-1 hover:text-ink">{label}</Link>
